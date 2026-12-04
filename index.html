@@ -134,17 +134,13 @@
                 </div>
                 <div>
                     <h1 class="text-base sm:text-lg md:text-xl font-bold tracking-tight">BÁO CÁO HOẠT ĐỘNG THÁNG & KẾ HOẠCH - KHOA XÉT NGHIỆM</h1>
-                    <p class="text-xs text-blue-100">Thu thập dữ liệu 3 phòng xét nghiệm (7 chuyên mục) • Xuất báo cáo Excel đa Sheet</p>
+                    <p class="text-xs text-blue-100">Thu thập dữ liệu 3 phòng xét nghiệm (7 chuyên mục) • Xuất Excel đa Sheet • Xuất Word (Báo cáo + Kế hoạch)</p>
                 </div>
             </div>
 
             <!-- Thanh nút chức năng chính -->
             <div class="flex flex-wrap items-center gap-2">
-                <span id="save-status" class="text-xs bg-white/15 px-3 py-1.5 rounded-full text-emerald-100 flex items-center gap-1.5 border border-white/15">
-                    <i class="fa-solid fa-cloud-check"></i> Đang kết nối...
-                </span>
-                <span id="signed-in-user" class="text-xs text-blue-50"></span>
-                <button onclick="signOutUser()" class="px-3 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-medium border border-white/25">
+<button onclick="signOutUser()" class="px-3 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-medium border border-white/25">
                     <i class="fa-solid fa-right-from-bracket mr-1"></i>Đăng xuất
                 </button>
                 <button onclick="fillSampleData()" class="px-3 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-medium transition flex items-center gap-1.5 border border-white/25" title="Điền dữ liệu mẫu thực tế cho cả 3 Lab">
@@ -152,6 +148,9 @@
                 </button>
                 <button onclick="confirmClearData()" class="px-3 py-2 rounded-lg bg-red-500/80 hover:bg-red-600 text-white text-xs sm:text-sm font-medium transition flex items-center gap-1.5 border border-red-400/40" title="Xóa toàn bộ dữ liệu đang nhập">
                     <i class="fa-solid fa-trash-can"></i> <span class="hidden md:inline">Xóa dữ liệu</span>
+                </button>
+                <button onclick="exportToWord()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold shadow-md transition flex items-center gap-2 border border-blue-300/40" title="Xuất 1 file Word gồm: Báo cáo kết quả thực hiện và Kế hoạch thực hiện (thể thức văn bản hành chính)">
+                    <i class="fa-solid fa-file-word text-base"></i> <span>Xuất Báo cáo Word (.doc)</span>
                 </button>
                 <button onclick="exportToExcel()" class="px-4 py-2 rounded-lg bg-emeraldmed-700 hover:bg-emeraldmed-800 text-white text-xs sm:text-sm font-bold shadow-md transition flex items-center gap-2 border border-emerald-400/40">
                     <i class="fa-solid fa-file-excel text-base"></i> <span>Xuất File Excel (.xlsx)</span>
@@ -177,7 +176,7 @@
                 </span>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Tháng báo cáo</label>
                     <input type="month" id="meta-reportMonth" value="2026-12" class="w-full px-3 py-2 text-sm font-semibold text-medblue-800 bg-medblue-50/50 border border-medblue-200 rounded-lg focus:ring-2 focus:ring-medblue-600 outline-none">
@@ -197,6 +196,10 @@
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Người tổng hợp báo cáo</label>
                     <input type="text" id="meta-compilerName" value="CN. Nguyễn Thị B" placeholder="Họ tên người lập bảng..." class="meta-input w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-medblue-600 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Địa danh (ghi trên văn bản Word)</label>
+                    <input type="text" id="meta-place" value="TP. Hồ Chí Minh" placeholder="VD: TP. Hồ Chí Minh" class="meta-input w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-medblue-600 outline-none">
                 </div>
             </div>
         </section>
@@ -277,6 +280,9 @@
                         </p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2 shrink-0">
+                        <button onclick="exportToWord()" class="px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm transition flex items-center gap-2">
+                            <i class="fa-solid fa-file-word"></i> Tải Báo cáo Word (.doc)
+                        </button>
                         <button onclick="exportToExcel()" class="px-4 py-2.5 rounded-lg bg-emeraldmed-700 hover:bg-emeraldmed-800 text-white text-sm font-bold shadow-sm transition flex items-center gap-2">
                             <i class="fa-solid fa-file-excel"></i> Tải Xuống File Excel (.xlsx)
                         </button>
@@ -449,7 +455,8 @@
                 reportMonth: '2026-12',
                 hospitalName: 'BỆNH VIỆN ĐA KHOA TRUNG TÂM',
                 deptName: 'KHOA XÉT NGHIỆM',
-                compilerName: 'CN. Nguyễn Thị B'
+                compilerName: 'CN. Nguyễn Thị B',
+                place: 'TP. Hồ Chí Minh'
             },
             labs: {
                 SH_HH_MD: createEmptyLabData(),
@@ -521,6 +528,12 @@
             hospitalEl.value = appState.meta.hospitalName;
             deptEl.value = appState.meta.deptName;
             compilerEl.value = appState.meta.compilerName;
+            if (appState.meta.place == null) appState.meta.place = 'TP. Hồ Chí Minh';
+            document.getElementById('meta-place').value = appState.meta.place;
+            document.getElementById('meta-place').addEventListener('input', (e) => {
+                appState.meta.place = e.target.value;
+                saveToStorage();
+            });
 
             monthEl.addEventListener('change', (e) => {
                 appState.meta.reportMonth = e.target.value;
@@ -581,6 +594,11 @@
             }
         }
 
+        // Nhãn trạng thái đồng bộ đã được gỡ khỏi giao diện; giữ hàm này để mã đồng bộ không báo lỗi
+        function getSaveStatusEl() {
+            return document.getElementById('save-status') || { innerHTML: '' };
+        }
+
         let cloudSaveTimer = null;
         let cloudUnsubscribe = null;
         let applyingCloudData = false;
@@ -589,7 +607,7 @@
         function saveToStorage() {
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
-                const statusEl = document.getElementById('save-status');
+                const statusEl = getSaveStatusEl();
                 if (!window.firebaseAuthUser || !window.reportCloudReady) {
                     statusEl.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> Chờ đồng bộ đám mây';
                     return;
@@ -617,11 +635,11 @@
                     updatedByEmail: window.firebaseAuthUser.email || ''
                 }, { merge: true });
                 lastCloudStateJson = stateJson;
-                document.getElementById('save-status').innerHTML =
+                getSaveStatusEl().innerHTML =
                     '<i class="fa-solid fa-cloud-check"></i> Đã đồng bộ đám mây';
             } catch (err) {
                 console.error('Firestore save error:', err);
-                document.getElementById('save-status').innerHTML =
+                getSaveStatusEl().innerHTML =
                     '<i class="fa-solid fa-triangle-exclamation"></i> Lỗi đồng bộ';
                 showToast('Không thể đồng bộ dữ liệu. Kiểm tra kết nối hoặc quyền Firestore.', 'error');
             }
@@ -682,12 +700,10 @@
                         cloudUnsubscribe = null;
                         appShell.classList.add('hidden');
                         loginScreen.classList.remove('hidden');
-                        document.getElementById('signed-in-user').textContent = '';
                         return;
                     }
                     loginScreen.classList.add('hidden');
                     appShell.classList.remove('hidden');
-                    document.getElementById('signed-in-user').textContent = user.email || '';
                     window.reportCloudReady = true;
                     await loadCloudReportForCurrentMonth();
                 });
@@ -720,7 +736,7 @@
             if (!window.firebaseAuthUser || !window.reportCloudReady) return;
             if (cloudUnsubscribe) cloudUnsubscribe();
             const reportMonth = appState.meta.reportMonth;
-            const statusEl = document.getElementById('save-status');
+            const statusEl = getSaveStatusEl();
             statusEl.innerHTML = '<i class="fa-solid fa-cloud-arrow-down"></i> Đang tải dữ liệu...';
             const reportRef = window.firebaseDb.collection('monthlyReports').doc(reportMonth);
             cloudUnsubscribe = reportRef.onSnapshot((snapshot) => {
@@ -769,6 +785,8 @@
             document.getElementById('meta-hospitalName').value = appState.meta.hospitalName || '';
             document.getElementById('meta-deptName').value = appState.meta.deptName || '';
             document.getElementById('meta-compilerName').value = appState.meta.compilerName || '';
+            if (appState.meta.place == null) appState.meta.place = 'TP. Hồ Chí Minh';
+            document.getElementById('meta-place').value = appState.meta.place;
         }
 
         async function signOutUser() {
@@ -1156,6 +1174,217 @@
                     showToast('Đã xóa sạch toàn bộ dữ liệu các Lab.', 'info');
                 }
             );
+        }
+
+        // =========================================================================
+        // 7B. XUẤT BÁO CÁO + KẾ HOẠCH RA FILE WORD THEO THỂ THỨC VĂN BẢN HÀNH CHÍNH
+        //     (Nghị định 30/2020/NĐ-CP: A4, lề trên/dưới 20mm, trái 30mm, phải 15mm,
+        //      Times New Roman 14, số trang canh giữa mép trên từ trang 2)
+        // =========================================================================
+        function wdEsc(s) {
+            return String(s == null ? '' : s)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        function wdTitleCase(s) {
+            return String(s || '').trim().toLocaleLowerCase('vi').split(/\s+/).filter(Boolean)
+                .map(w => w.charAt(0).toLocaleUpperCase('vi') + w.slice(1)).join(' ');
+        }
+
+        function wdInitials(s) {
+            return String(s || '').trim().split(/\s+/).filter(Boolean)
+                .map(w => w.charAt(0).toLocaleUpperCase('vi')).join('');
+        }
+
+        // "Tháng 12/2026" -> "tháng 12 năm 2026"
+        function wdMonthText(label) {
+            return String(label).replace(/^Tháng\s+(\d+)\/(\d+)$/, 'tháng $1 năm $2');
+        }
+
+        function wdParagraphs(text) {
+            const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            if (!lines.length) return '<p class="bd">Không phát sinh.</p>';
+            return lines.map(l => `<p class="bd">${wdEsc(l)}</p>`).join('');
+        }
+
+        // Gạch ngang ngắn canh giữa (dưới tên cơ quan / tiêu ngữ / tên loại văn bản)
+        function wdRule(widthPct) {
+            return `<table align="center" width="${widthPct}%" cellspacing="0" cellpadding="0" style="border-collapse:collapse"><tr><td style="border-top:0.75pt solid #000;font-size:2pt;line-height:2pt">&nbsp;</td></tr></table>`;
+        }
+
+        function wdLetterhead(ctx, typeCode, dateText) {
+            const parent = ctx.hospital ? `<p align="center" style="text-align:center;font-size:13pt;">${wdEsc(ctx.hospital.toUpperCase())}</p>` : '';
+            return `
+<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;width:100%">
+  <tr>
+    <td width="40%" valign="top" style="width:40%">
+      ${parent}
+      <p align="center" style="text-align:center;font-size:13pt;"><b>${wdEsc(ctx.dept.toUpperCase())}</b></p>
+      ${wdRule(40)}
+      <p align="center" style="text-align:center;font-size:13pt;margin-top:6pt;">Số: &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/${typeCode}-${wdEsc(ctx.abbr)}</p>
+    </td>
+    <td width="60%" valign="top" style="width:60%">
+      <p align="center" style="text-align:center;font-size:13pt;"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b></p>
+      <p align="center" style="text-align:center;font-size:14pt;margin-bottom:0;"><b>Độc lập - Tự do - Hạnh phúc</b></p>
+      ${wdRule(55)}
+      <p align="center" style="text-align:center;font-size:14pt;margin-top:6pt;"><i>${wdEsc(dateText)}</i></p>
+    </td>
+  </tr>
+</table>`;
+        }
+
+        function wdDocTitle(typeName, subtitle) {
+            return `
+<p align="center" style="text-align:center;font-size:14pt;margin-top:14pt;margin-bottom:0;"><b>${typeName}</b></p>
+<p align="center" style="text-align:center;font-size:14pt;margin-top:0;margin-bottom:0;"><b>${wdEsc(subtitle)}</b></p>
+${wdRule(22)}`;
+        }
+
+        function wdSignature(ctx, recipients) {
+            const list = recipients.map(r => `<p class="nr">${wdEsc(r)}</p>`).join('');
+            const compiler = ctx.compiler
+                ? `<p class="nr" style="margin-top:6pt"><i>Người lập: ${wdEsc(ctx.compiler)}</i></p>` : '';
+            return `
+<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;width:100%;margin-top:10pt">
+  <tr>
+    <td width="55%" valign="top" style="width:55%">
+      <p class="nr" style="margin-top:0"><b><i>Nơi nhận:</i></b></p>
+      ${list}
+      ${compiler}
+    </td>
+    <td width="45%" valign="top" style="width:45%">
+      <p align="center" style="text-align:center;font-size:14pt;margin-top:0;"><b>TRƯỞNG KHOA</b></p>
+      <p align="center" style="text-align:center;font-size:13pt;margin-top:0;"><i>(Ký, ghi rõ họ tên)</i></p>
+      <p align="center" style="text-align:center;font-size:14pt;">&nbsp;</p><p align="center" style="text-align:center;font-size:14pt;">&nbsp;</p><p align="center" style="text-align:center;font-size:14pt;">&nbsp;</p>
+    </td>
+  </tr>
+</table>`;
+        }
+
+        // Nội dung 7 hạng mục x 3 Lab cho một loại ('actual' = kết quả, 'plan' = kế hoạch)
+        function wdCategoryBlocks(field) {
+            let html = '';
+            CATEGORIES.forEach(cat => {
+                html += `<p class="h2">${cat.num}. ${wdEsc(cat.title)}</p>`;
+                Object.keys(LABS).forEach((labKey, idx) => {
+                    const lab = LABS[labKey];
+                    const letter = String.fromCharCode(97 + idx);
+                    const labName = lab.fullName.replace(/^\d+\.\s*/, '');
+                    html += `<p class="h3">${letter}) ${wdEsc(labName)}</p>`;
+                    html += wdParagraphs(appState.labs[labKey][cat.key][field]);
+                });
+            });
+            return html;
+        }
+
+        function exportToWord() {
+            try {
+                const labels = getMonthLabels(appState.meta.reportMonth);
+                const curText = wdMonthText(labels.currentLabel);
+                const nextText = wdMonthText(labels.nextLabel);
+                const now = new Date();
+                const dd = String(now.getDate()).padStart(2, '0');
+                const mm = String(now.getMonth() + 1).padStart(2, '0');
+                const place = (appState.meta.place != null ? appState.meta.place : 'TP. Hồ Chí Minh').trim();
+                const dateText = `${place ? place + ', ' : ''}ngày ${dd} tháng ${mm} năm ${now.getFullYear()}`;
+
+                const deptRaw = (appState.meta.deptName || 'KHOA XÉT NGHIỆM').trim();
+                const ctx = {
+                    hospital: (appState.meta.hospitalName || '').trim(),
+                    dept: deptRaw,
+                    deptTitle: wdTitleCase(deptRaw),
+                    abbr: wdInitials(deptRaw) || 'KXN',
+                    compiler: (appState.meta.compilerName || '').trim()
+                };
+                const hospTitle = ctx.hospital ? wdTitleCase(ctx.hospital) : 'Bệnh viện';
+
+                // ---------------- BÁO CÁO 1: KẾT QUẢ THỰC HIỆN ----------------
+                const report1 = `
+${wdLetterhead(ctx, 'BC', dateText)}
+${wdDocTitle('BÁO CÁO', `Kết quả thực hiện nhiệm vụ ${curText}`)}
+<p align="center" style="text-align:center;font-size:14pt;margin-top:10pt;"><b>Kính gửi:</b> Ban Giám đốc ${wdEsc(hospTitle)}</p>
+<p class="bd">Thực hiện chức năng, nhiệm vụ được giao, ${wdEsc(ctx.deptTitle)} báo cáo kết quả thực hiện nhiệm vụ ${curText} của 03 phòng xét nghiệm như sau:</p>
+<p class="h1">I. KẾT QUẢ THỰC HIỆN NHIỆM VỤ</p>
+${wdCategoryBlocks('actual')}
+<p class="bd" style="margin-top:8pt">Trên đây là báo cáo kết quả thực hiện nhiệm vụ ${curText} của ${wdEsc(ctx.deptTitle)}, kính báo cáo Ban Giám đốc./.</p>
+${wdSignature(ctx, ['- Như trên;', '- Lưu: VT, ' + ctx.abbr + '.'])}`;
+
+                // ---------------- BÁO CÁO 2: KẾ HOẠCH THỰC HIỆN ----------------
+                const report2 = `
+${wdLetterhead(ctx, 'KH', dateText)}
+${wdDocTitle('KẾ HOẠCH', `Thực hiện nhiệm vụ ${nextText}`)}
+<p class="bd" style="margin-top:10pt">Căn cứ chức năng, nhiệm vụ được giao và kết quả thực hiện nhiệm vụ ${curText}, ${wdEsc(ctx.deptTitle)} xây dựng kế hoạch thực hiện nhiệm vụ ${nextText} của 03 phòng xét nghiệm như sau:</p>
+<p class="h1">I. NỘI DUNG KẾ HOẠCH</p>
+${wdCategoryBlocks('plan')}
+<p class="bd" style="margin-top:8pt">Trên đây là kế hoạch thực hiện nhiệm vụ ${nextText} của ${wdEsc(ctx.deptTitle)}, kính trình Ban Giám đốc xem xét, chỉ đạo./.</p>
+${wdSignature(ctx, ['- Ban Giám đốc (để b/c);', '- Các phòng xét nghiệm (để t/h);', '- Lưu: VT, ' + ctx.abbr + '.'])}`;
+
+                const pageCss = (n) => `
+@page WordSection${n} {
+    size:595.3pt 841.9pt;
+    margin:56.7pt 42.55pt 56.7pt 85.05pt;
+    mso-header-margin:28.35pt; mso-footer-margin:28.35pt;
+    mso-title-page:yes; mso-header:h${n}; mso-first-header:fh${n};
+    ${n === 2 ? 'mso-page-numbering:restart;' : ''}
+}
+div.WordSection${n} { page:WordSection${n}; }`;
+
+                const headerDiv = (n) => `
+<div style="mso-element:header" id="h${n}">
+  <p class="MsoHeader" align="center" style="text-align:center;margin:0;font:13pt 'Times New Roman'">
+    <!--[if supportFields]><span style="mso-element:field-begin"></span><span style="mso-spacerun:yes"> </span>PAGE <span style="mso-element:field-separator"></span><![endif]--><span style="mso-no-proof:yes">2</span><!--[if supportFields]><span style="mso-element:field-end"></span><![endif]-->
+  </p>
+</div>
+<div style="mso-element:header" id="fh${n}"><p class="MsoHeader" style="margin:0">&nbsp;</p></div>`;
+
+                const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8">
+<title>Báo cáo và Kế hoạch ${wdEsc(curText)}</title>
+<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom><w:DoNotOptimizeForBrowser/></w:WordDocument></xml><![endif]-->
+<style>
+body { font-family:"Times New Roman",serif; font-size:14pt; }
+p { margin:0; font-family:"Times New Roman",serif; font-size:14pt; }
+p.c { text-align:center; }
+p.s13 { font-size:13pt; }
+p.s14 { font-size:14pt; }
+p.bd { margin:6pt 0 0 0; text-align:justify; text-indent:28.35pt; line-height:130%; }
+p.h1 { margin:10pt 0 0 0; font-weight:bold; line-height:130%; }
+p.h2 { margin:8pt 0 0 0; font-weight:bold; line-height:130%; text-indent:28.35pt; }
+p.h3 { margin:6pt 0 0 0; font-style:italic; line-height:130%; text-indent:28.35pt; }
+p.nr { font-size:11pt; margin:0; }
+table { font-family:"Times New Roman",serif; }
+${pageCss(1)}
+${pageCss(2)}
+</style>
+</head>
+<body lang="VI">
+<div class="WordSection1">
+${report1}
+</div>
+<br clear="all" style="page-break-before:always;mso-break-type:section-break">
+<div class="WordSection2">
+${report2}
+</div>
+${headerDiv(1)}
+${headerDiv(2)}
+</body>
+</html>`;
+
+                const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `Bao_cao_va_Ke_hoach_${appState.meta.reportMonth || 'thang'}.doc`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 2000);
+                showToast('Đã xuất file Word gồm Báo cáo kết quả và Kế hoạch thực hiện.', 'success');
+            } catch (err) {
+                console.error('Lỗi xuất Word:', err);
+                showToast('Không thể xuất file Word: ' + err.message, 'error');
+            }
         }
 
         // =========================================================================
