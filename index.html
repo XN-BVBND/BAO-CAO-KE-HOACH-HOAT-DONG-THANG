@@ -1,0 +1,1522 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ Thống Thu Thập Báo Cáo Tháng & Xuất Excel - Khoa Xét Nghiệm</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- SheetJS (xlsx) để xuất file Excel .xlsx đa sheet chuẩn xác -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Segoe UI"', 'Arial', 'Tahoma', 'sans-serif'],
+                    },
+                    colors: {
+                        medblue: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            600: '#1d4ed8',
+                            700: '#1e40af',
+                            800: '#0f4c81',
+                            900: '#0a355c',
+                        },
+                        emeraldmed: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            700: '#059669',
+                            800: '#065f46',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Tùy chỉnh thanh cuộn tinh tế */
+        ::-webkit-scrollbar {
+            width: 7px;
+            height: 7px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Đảm bảo font tiếng Việt sắc nét trên mọi hệ điều hành */
+        body {
+            font-family: "Segoe UI", Arial, Tahoma, sans-serif;
+        }
+
+        /* Bảng xem trước Excel */
+        .excel-preview-table th,
+        .excel-preview-table td {
+            border: 1px solid #cbd5e1;
+            padding: 8px 10px;
+            vertical-align: top;
+        }
+        .excel-preview-table thead th {
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Thông báo Toast (Thay thế alert) -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Modal Xác nhận (Thay thế confirm) -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 border border-slate-200">
+            <div class="flex items-center gap-3 text-amber-600 mb-3">
+                <i class="fa-solid fa-triangle-exclamation text-2xl"></i>
+                <h3 class="text-lg font-bold text-slate-800" id="confirm-title">Xác nhận thao tác</h3>
+            </div>
+            <p class="text-slate-600 text-sm mb-6 leading-relaxed" id="confirm-message">Bạn có chắc chắn muốn thực hiện thao tác này?</p>
+            <div class="flex justify-end gap-2.5">
+                <button id="confirm-cancel-btn" class="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition">Hủy bỏ</button>
+                <button id="confirm-ok-btn" class="px-4 py-2 rounded-lg text-sm font-medium text-white bg-red-600 hover:bg-red-700 shadow-xs transition">Đồng ý</button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Firebase Authentication: màn hình đăng nhập -->
+    <section id="login-screen" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-100 p-4">
+        <div class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-xl">
+            <div class="mb-5 text-center">
+                <div class="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-medblue-800 text-white">
+                    <i class="fa-solid fa-hospital-user text-2xl"></i>
+                </div>
+                <h1 class="text-xl font-bold text-slate-800">Hệ thống báo cáo Khoa Xét nghiệm</h1>
+                <p class="mt-1 text-sm text-slate-500">Đăng nhập để truy cập và đồng bộ dữ liệu</p>
+            </div>
+            <form id="login-form" class="space-y-3">
+                <div>
+                    <label for="login-email" class="mb-1 block text-sm font-semibold text-slate-700">Email</label>
+                    <input id="login-email" type="email" autocomplete="username" required
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                        placeholder="ten@benhvien.vn">
+                </div>
+                <div>
+                    <label for="login-password" class="mb-1 block text-sm font-semibold text-slate-700">Mật khẩu</label>
+                    <input id="login-password" type="password" autocomplete="current-password" required
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                        placeholder="Nhập mật khẩu">
+                </div>
+                <p id="login-error" class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700"></p>
+                <button id="login-submit" type="submit"
+                    class="w-full rounded-lg bg-medblue-800 px-4 py-3 text-sm font-bold text-white transition hover:bg-medblue-900">
+                    <i class="fa-solid fa-right-to-bracket mr-2"></i>Đăng nhập
+                </button>
+            </form>
+            <p class="mt-4 text-center text-xs leading-relaxed text-slate-500">
+                Tài khoản được quản trị viên cấp trên Firebase Authentication.<br>
+                Không có chức năng tự đăng ký tài khoản công khai.
+            </p>
+            <p id="firebase-setup-warning" class="mt-3 hidden rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+                Chưa cấu hình Firebase. Hãy điền thông tin dự án trong file firebase-config.js.
+            </p>
+        </div>
+    </section>
+
+    <div id="app-shell" class="hidden">
+    <!-- Header Ứng Dụng -->
+    <header class="bg-gradient-to-r from-medblue-800 via-medblue-600 to-emeraldmed-600 text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="bg-white/15 p-2.5 rounded-xl border border-white/20 shadow-inner">
+                    <i class="fa-solid fa-file-excel text-2xl text-emeraldmed-100"></i>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg md:text-xl font-bold tracking-tight">BÁO CÁO HOẠT ĐỘNG THÁNG & KẾ HOẠCH - KHOA XÉT NGHIỆM</h1>
+                    <p class="text-xs text-blue-100">Thu thập dữ liệu 3 phòng xét nghiệm (7 chuyên mục) • Xuất báo cáo Excel đa Sheet</p>
+                </div>
+            </div>
+
+            <!-- Thanh nút chức năng chính -->
+            <div class="flex flex-wrap items-center gap-2">
+                <span id="save-status" class="text-xs bg-white/15 px-3 py-1.5 rounded-full text-emerald-100 flex items-center gap-1.5 border border-white/15">
+                    <i class="fa-solid fa-cloud-check"></i> Đang kết nối...
+                </span>
+                <span id="signed-in-user" class="text-xs text-blue-50"></span>
+                <button onclick="signOutUser()" class="px-3 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-medium border border-white/25">
+                    <i class="fa-solid fa-right-from-bracket mr-1"></i>Đăng xuất
+                </button>
+                <button onclick="fillSampleData()" class="px-3 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-medium transition flex items-center gap-1.5 border border-white/25" title="Điền dữ liệu mẫu thực tế cho cả 3 Lab">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> <span>Nạp dữ liệu mẫu</span>
+                </button>
+                <button onclick="confirmClearData()" class="px-3 py-2 rounded-lg bg-red-500/80 hover:bg-red-600 text-white text-xs sm:text-sm font-medium transition flex items-center gap-1.5 border border-red-400/40" title="Xóa toàn bộ dữ liệu đang nhập">
+                    <i class="fa-solid fa-trash-can"></i> <span class="hidden md:inline">Xóa dữ liệu</span>
+                </button>
+                <button onclick="exportToExcel()" class="px-4 py-2 rounded-lg bg-emeraldmed-700 hover:bg-emeraldmed-800 text-white text-xs sm:text-sm font-bold shadow-md transition flex items-center gap-2 border border-emerald-400/40">
+                    <i class="fa-solid fa-file-excel text-base"></i> <span>Xuất File Excel (.xlsx)</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Khối Nội Dung Chính -->
+    <main class="flex-grow max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+        <!-- Thanh Thông Tin Chung Đầu Trang -->
+        <section class="bg-white rounded-xl shadow-xs border border-slate-200 p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
+                <div class="flex items-center gap-2">
+                    <span class="w-6 h-6 rounded-md bg-medblue-800 text-white flex items-center justify-center text-xs">
+                        <i class="fa-solid fa-hospital"></i>
+                    </span>
+                    <h2 class="font-bold text-slate-800 text-sm sm:text-base">Thông Tin Chung Kỳ Báo Cáo</h2>
+                </div>
+                <span class="text-xs font-medium text-emeraldmed-700 bg-emeraldmed-50 px-2.5 py-1 rounded-md border border-emeraldmed-200">
+                    <i class="fa-solid fa-calendar-check mr-1"></i>Kỳ hiện tại: <strong id="display-current-month">Tháng 12/2026</strong> → Kế hoạch: <strong id="display-next-month">Tháng 01/2027</strong>
+                </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Tháng báo cáo</label>
+                    <input type="month" id="meta-reportMonth" value="2026-12" class="w-full px-3 py-2 text-sm font-semibold text-medblue-800 bg-medblue-50/50 border border-medblue-200 rounded-lg focus:ring-2 focus:ring-medblue-600 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Kế hoạch tháng tiếp theo (Tự động)</label>
+                    <input type="text" id="meta-nextMonthLabel" readonly value="Tháng 01/2027" class="w-full px-3 py-2 text-sm font-semibold text-emeraldmed-700 bg-emeraldmed-50/60 border border-emeraldmed-200 rounded-lg outline-none cursor-not-allowed">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Tên Bệnh viện / Đơn vị</label>
+                    <input type="text" id="meta-hospitalName" value="BỆNH VIỆN ĐA KHOA TRUNG TÂM" class="meta-input w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-medblue-600 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Tên Khoa / Bộ phận</label>
+                    <input type="text" id="meta-deptName" value="KHOA XÉT NGHIỆM" class="meta-input w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-medblue-600 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Người tổng hợp báo cáo</label>
+                    <input type="text" id="meta-compilerName" value="CN. Nguyễn Thị B" placeholder="Họ tên người lập bảng..." class="meta-input w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-medblue-600 outline-none">
+                </div>
+            </div>
+        </section>
+
+        <!-- Hệ Thống 4 Tab Chuyển Đổi -->
+        <div class="bg-white p-2.5 rounded-xl shadow-xs border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap gap-2 w-full lg:w-auto">
+                <!-- Tab 1: Lab SH-HH-MD -->
+                <button onclick="switchTab('SH_HH_MD')" id="tab-SH_HH_MD" class="nav-tab flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 bg-medblue-800 text-white shadow-xs">
+                    <i class="fa-solid fa-flask-vial"></i>
+                    <span>1. Lab SH-HH-MD</span>
+                    <span id="badge-SH_HH_MD" class="text-xs px-2 py-0.5 rounded-full bg-white/20 text-white font-bold">0/7</span>
+                </button>
+
+                <!-- Tab 2: Lab VKS -->
+                <button onclick="switchTab('VKS')" id="tab-VKS" class="nav-tab flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 bg-slate-100 text-slate-700 hover:bg-slate-200">
+                    <i class="fa-solid fa-bacterium"></i>
+                    <span>2. Lab VKS</span>
+                    <span id="badge-VKS" class="text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold">0/7</span>
+                </button>
+
+                <!-- Tab 3: Lab SHPT -->
+                <button onclick="switchTab('SHPT')" id="tab-SHPT" class="nav-tab flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 bg-slate-100 text-slate-700 hover:bg-slate-200">
+                    <i class="fa-solid fa-dna"></i>
+                    <span>3. Lab SHPT</span>
+                    <span id="badge-SHPT" class="text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold">0/7</span>
+                </button>
+
+                <!-- Tab 4: Xem trước Bảng tổng hợp Excel -->
+                <button onclick="switchTab('PREVIEW')" id="tab-PREVIEW" class="nav-tab flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 bg-emeraldmed-50 text-emeraldmed-700 border border-emeraldmed-200 hover:bg-emeraldmed-100">
+                    <i class="fa-solid fa-table"></i>
+                    <span>4. Xem trước Bảng tổng hợp Excel</span>
+                </button>
+            </div>
+
+            <div class="hidden xl:flex items-center gap-2 text-xs text-slate-500 pr-2">
+                <i class="fa-solid fa-circle-info text-medblue-600"></i>
+                <span>Nhập ít nhất 1 trong 2 cột (Thực hiện / Kế hoạch) để tính hoàn thành mục</span>
+            </div>
+        </div>
+
+        <!-- KHU VỰC NHẬP LIỆU CỦA TỪNG LAB (Tab 1, 2, 3) -->
+        <div id="lab-editor-section" class="space-y-4">
+            <!-- Banner giới thiệu Lab đang chọn -->
+            <div class="bg-gradient-to-r from-medblue-50 via-white to-emeraldmed-50 border border-medblue-200/80 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="px-2 py-0.5 rounded-md text-xs font-bold bg-medblue-800 text-white uppercase">Phòng xét nghiệm</span>
+                        <span id="current-lab-progress-text" class="text-xs font-semibold text-emeraldmed-700">Tiến độ: 0/7 hạng mục</span>
+                    </div>
+                    <h2 id="current-lab-title" class="text-lg sm:text-xl font-bold text-medblue-900 mt-1">1. Phòng Xét nghiệm Sinh hóa - Huyết học - Miễn dịch (Lab SH-HH-MD)</h2>
+                    <p id="current-lab-desc" class="text-xs sm:text-sm text-slate-600 mt-0.5">Nhập song song Kết quả thực hiện trong tháng (bên trái) và Kế hoạch tháng tiếp theo (bên phải) cho 7 nội dung dưới đây.</p>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button onclick="markAllNoIssuesForCurrentLab()" class="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-semibold shadow-2xs transition flex items-center gap-1.5" title="Điền 'Không phát sinh' vào các ô còn trống của Lab này">
+                        <i class="fa-solid fa-check-double text-emeraldmed-600"></i> Điền "Không phát sinh" ô trống
+                    </button>
+                </div>
+            </div>
+
+            <!-- Danh sách 7 Thẻ Nội Dung (Mỗi thẻ chia 2 cột song song) -->
+            <div id="seven-cards-container" class="space-y-4">
+                <!-- Được render động qua JavaScript để đảm bảo đồng bộ và sạch sẽ -->
+            </div>
+        </div>
+
+        <!-- KHU VỰC XEM TRƯỚC BẢNG TỔNG HỢP EXCEL (Tab 4) -->
+        <div id="excel-preview-section" class="hidden space-y-4">
+            <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-4 sm:p-5">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+                    <div>
+                        <h2 class="text-lg font-bold text-medblue-900 flex items-center gap-2">
+                            <i class="fa-solid fa-table-cells text-emeraldmed-600"></i>
+                            Bản Xem Trước Bảng Tổng Hợp Toàn Khoa (Sheet 1: Tong_Hop_Toan_Khoa)
+                        </h2>
+                        <p class="text-xs sm:text-sm text-slate-600 mt-1">
+                            File Excel xuất ra sẽ bao gồm <strong>5 Sheet</strong>: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-medblue-800">Tong_Hop_Toan_Khoa</code>, <code class="bg-slate-100 px-1.5 py-0.5 rounded text-medblue-800">Chi_Tiet_Theo_Lab</code>, <code class="bg-slate-100 px-1.5 py-0.5 rounded text-medblue-800">Lab_SH_HH_MD</code>, <code class="bg-slate-100 px-1.5 py-0.5 rounded text-medblue-800">Lab_VKS</code> và <code class="bg-slate-100 px-1.5 py-0.5 rounded text-medblue-800">Lab_SHPT</code>.
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                        <button onclick="exportToExcel()" class="px-4 py-2.5 rounded-lg bg-emeraldmed-700 hover:bg-emeraldmed-800 text-white text-sm font-bold shadow-sm transition flex items-center gap-2">
+                            <i class="fa-solid fa-file-excel"></i> Tải Xuống File Excel (.xlsx)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tiêu đề mô phỏng đầu trang Excel -->
+                <div class="my-4 p-4 bg-slate-50 rounded-lg border border-slate-200 text-center">
+                    <div class="text-xs font-bold uppercase text-slate-600" id="preview-hospital-header">BỆNH VIỆN ĐA KHOA TRUNG TÂM - KHOA XÉT NGHIỆM</div>
+                    <div class="text-base sm:text-lg font-bold uppercase text-medblue-900 mt-1" id="preview-report-title">BÁO CÁO HOẠT ĐỘNG THÁNG 12/2026 VÀ KẾ HOẠCH THÁNG 01/2027</div>
+                    <div class="text-xs text-slate-500 mt-1" id="preview-compiler-subtitle">Người tổng hợp: CN. Nguyễn Thị B</div>
+                </div>
+
+                <!-- Bảng đối chiếu ngang 8 cột -->
+                <div class="overflow-x-auto max-h-[650px] border border-slate-300 rounded-lg shadow-inner">
+                    <table class="excel-preview-table w-full text-left border-collapse text-xs sm:text-sm min-w-[1250px]">
+                        <thead>
+                            <tr>
+                                <th rowspan="2" class="bg-medblue-800 text-white text-center w-12 font-bold">STT</th>
+                                <th rowspan="2" class="bg-medblue-800 text-white w-48 font-bold">Nội dung báo cáo</th>
+                                <th colspan="2" class="bg-blue-700 text-white text-center font-bold">1. LAB SH-HH-MD<br><span class="font-normal text-[11px] text-blue-100">(Sinh hóa - Huyết học - Miễn dịch)</span></th>
+                                <th colspan="2" class="bg-teal-700 text-white text-center font-bold">2. LAB VKS<br><span class="font-normal text-[11px] text-teal-100">(Vi ký sinh)</span></th>
+                                <th colspan="2" class="bg-indigo-700 text-white text-center font-bold">3. LAB SHPT<br><span class="font-normal text-[11px] text-indigo-100">(Sinh học phân tử)</span></th>
+                            </tr>
+                            <tr>
+                                <th class="bg-blue-100 text-blue-900 font-bold w-[13%] th-actual-label">Thực hiện T12/2026</th>
+                                <th class="bg-emerald-100 text-emerald-900 font-bold w-[13%] th-plan-label">Kế hoạch T01/2027</th>
+                                <th class="bg-blue-100 text-blue-900 font-bold w-[13%] th-actual-label">Thực hiện T12/2026</th>
+                                <th class="bg-emerald-100 text-emerald-900 font-bold w-[13%] th-plan-label">Kế hoạch T01/2027</th>
+                                <th class="bg-blue-100 text-blue-900 font-bold w-[13%] th-actual-label">Thực hiện T12/2026</th>
+                                <th class="bg-emerald-100 text-emerald-900 font-bold w-[13%] th-plan-label">Kế hoạch T01/2027</th>
+                            </tr>
+                        </thead>
+                        <tbody id="excel-preview-tbody" class="bg-white divide-y divide-slate-200">
+                            <!-- Render bằng JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 py-3.5 mt-6">
+        <div class="max-w-[1440px] mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
+            <p>© 2026 Khoa Xét Nghiệm - Hệ thống Thu thập Báo cáo Hoạt động Tháng & Kế hoạch.</p>
+            <p>Hỗ trợ xuất định dạng bảng chuẩn <strong>Microsoft Excel (.xlsx / .xls)</strong> đa Sheet.</p>
+        </div>
+    </footer>
+
+    <!-- Firebase SDK (compat API để tích hợp trực tiếp với HTML hiện tại) -->
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+    <script src="./firebase-config.js"></script>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // =========================================================================
+        // 1. CẤU HÌNH DỮ LIỆU & DANH MỤC 3 LAB - 7 CHUYÊN MÔN
+        // =========================================================================
+        const STORAGE_KEY = 'khoa_xet_nghiem_monthly_excel_v1';
+
+        const LABS = {
+            SH_HH_MD: {
+                key: 'SH_HH_MD',
+                sheetName: 'Lab_SH_HH_MD',
+                shortName: 'Lab SH-HH-MD',
+                fullName: '1. Phòng Xét nghiệm Sinh hóa - Huyết học - Miễn dịch (Lab SH-HH-MD)',
+                description: 'Quản lý các hoạt động xét nghiệm Hóa sinh lâm sàng, Huyết học - Đông máu và Miễn dịch tự động.'
+            },
+            VKS: {
+                key: 'VKS',
+                sheetName: 'Lab_VKS',
+                shortName: 'Lab VKS',
+                fullName: '2. Phòng Xét nghiệm Vi ký sinh (Lab VKS)',
+                description: 'Quản lý các hoạt động nuôi cấy vi khuẩn, định danh, kháng sinh đồ, soi nhuộm và ký sinh trùng.'
+            },
+            SHPT: {
+                key: 'SHPT',
+                sheetName: 'Lab_SHPT',
+                shortName: 'Lab SHPT',
+                fullName: '3. Phòng Xét nghiệm Sinh học phân tử (Lab SHPT)',
+                description: 'Quản lý các kỹ thuật tách chiết, PCR, Real-time PCR, tải lượng virus và sinh học phân tử chuyên sâu.'
+            }
+        };
+
+        const CATEGORIES = [
+            {
+                key: 'equipment',
+                num: 1,
+                title: 'Trang thiết bị',
+                icon: 'fa-microscope',
+                actualPlaceholder: '- Tình trạng vận hành các hệ thống máy phân tích trong tháng...\n- Công tác bảo trì, bảo dưỡng, hiệu chuẩn (Calibration)...\n- Sự cố hư hỏng thiết bị & tình trạng khắc phục...',
+                planPlaceholder: '- Kế hoạch bảo dưỡng định kỳ, kiểm định thiết bị tháng tới...\n- Dự trù vật tư thay thế, linh kiện tiêu hao...\n- Đề xuất mua sắm, bổ sung trang thiết bị mới...'
+            },
+            {
+                key: 'personnel',
+                num: 2,
+                title: 'Nhân sự',
+                icon: 'fa-user-doctor',
+                actualPlaceholder: '- Tổng số nhân sự hiện có (BS, ThS, CN, KTV)...\n- Tình hình biến động nhân sự (nghỉ phép, thai sản, tăng cường)...\n- Chấp hành quy chế chuyên môn, phân công vị trí việc làm...',
+                planPlaceholder: '- Kế hoạch bố trí, phân công nhân lực trực & làm việc tháng tới...\n- Đề xuất nhu cầu bổ sung hoặc luân chuyển nhân sự...\n- Phân công phụ trách các mảng chất lượng, an toàn sinh học...'
+            },
+            {
+                key: 'training',
+                num: 3,
+                title: 'Đào tạo',
+                icon: 'fa-graduation-cap',
+                actualPlaceholder: '- Các buổi sinh hoạt chuyên môn, đào tạo nội bộ tại Lab...\n- Cán bộ tham gia lớp đào tạo liên tục (CME), hội nghị, hội thảo...\n- Công tác hướng dẫn thực hành cho học viên/sinh viên...',
+                planPlaceholder: '- Kế hoạch sinh hoạt khoa học chuyên đề nội bộ tháng tới...\n- Danh sách nhân sự dự kiến cử đi học CME, tập huấn bên ngoài...\n- Kế hoạch đào tạo lại (re-training) cho nhân viên mới/cũ...'
+            },
+            {
+                key: 'incidents',
+                num: 4,
+                title: 'Báo cáo SKPH (Sự cố không phù hợp)',
+                icon: 'fa-triangle-exclamation',
+                actualPlaceholder: '- Tổng số SKPH ghi nhận trong tháng (trước, trong, sau XN)...\n- Kết quả nội kiểm (IQC) và ngoại kiểm (EQA) bất thường...\n- Hành động khắc phục, phòng ngừa (CAPA) đã thực hiện...',
+                planPlaceholder: '- Kế hoạch giám sát, theo dõi hiệu quả sau khắc phục SKPH...\n- Biện pháp giảm thiểu tỷ lệ mẫu huyết tán, sai thông tin mẫu...\n- Lịch tham gia chương trình ngoại kiểm (EQA) tháng tới...'
+            },
+            {
+                key: 'newTech',
+                num: 5,
+                title: 'Triển khai KT mới (Kỹ thuật mới)',
+                icon: 'fa-flask',
+                actualPlaceholder: '- Các kỹ thuật xét nghiệm mới đã triển khai trong tháng...\n- Tiến độ thẩm định phương pháp (Method Validation) & viết SOP...\n- Số lượng ca thực hiện & phản hồi từ bác sĩ lâm sàng...',
+                planPlaceholder: '- Danh mục kỹ thuật mới dự kiến triển khai trong tháng tới...\n- Kế hoạch chạy thử nghiệm hóa chất, xây dựng khoảng tham chiếu...\n- Tập huấn giới thiệu xét nghiệm mới cho các khoa lâm sàng...'
+            },
+            {
+                key: 'research',
+                num: 6,
+                title: 'SKCT và NCKH (Sáng kiến cải tiến và Nghiên cứu khoa học)',
+                icon: 'fa-lightbulb',
+                actualPlaceholder: '- Tiến độ áp dụng Sáng kiến cải tiến (SKCT) rút ngắn TAT, giảm sai sót...\n- Tiến độ thực hiện đề tài Nghiên cứu khoa học (NCKH) các cấp...\n- Bài báo khoa học đã đăng hoặc gửi đăng tạp chí...',
+                planPlaceholder: '- Kế hoạch triển khai bước tiếp theo của đề tài NCKH...\n- Ý tưởng đăng ký Sáng kiến cải tiến chất lượng mới...\n- Kế hoạch thu thập số liệu, viết báo cáo tổng kết đề tài...'
+            },
+            {
+                key: 'externalWork',
+                num: 7,
+                title: 'Công tác ngoài BV (Chỉ đạo tuyến / Giám sát ngoại viện)',
+                icon: 'fa-truck-medical',
+                actualPlaceholder: '- Tham gia khám sức khỏe ngoại viện, lấy mẫu lưu động...\n- Công tác chỉ đạo tuyến, hỗ trợ chuyên môn cho tuyến dưới...\n- Tham gia đoàn kiểm tra, đánh giá chất lượng xét nghiệm ngoại viện...',
+                planPlaceholder: '- Kế hoạch tham gia các đợt khám sức khỏe ngoài BV tháng tới...\n- Lịch công tác chỉ đạo tuyến, chuyển giao kỹ thuật cho cơ sở y tế...\n- Chuẩn bị nhân lực, vật tư phục vụ công tác ngoại viện...'
+            }
+        ];
+
+        // Khởi tạo State mặc định
+        function createEmptyLabData() {
+            const obj = {};
+            CATEGORIES.forEach(cat => {
+                obj[cat.key] = { actual: '', plan: '' };
+            });
+            return obj;
+        }
+
+        let currentTab = 'SH_HH_MD';
+        let appState = {
+            meta: {
+                reportMonth: '2026-12',
+                hospitalName: 'BỆNH VIỆN ĐA KHOA TRUNG TÂM',
+                deptName: 'KHOA XÉT NGHIỆM',
+                compilerName: 'CN. Nguyễn Thị B'
+            },
+            labs: {
+                SH_HH_MD: createEmptyLabData(),
+                VKS: createEmptyLabData(),
+                SHPT: createEmptyLabData()
+            }
+        };
+
+        // =========================================================================
+        // 2. KHỞI TẠO ỨNG DỤNG & XỬ LÝ THÁNG BÁO CÁO
+        // =========================================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            loadFromStorage(); // cache cục bộ để hỗ trợ khôi phục giao diện
+            bindMetaEvents();
+            updateMonthDisplays();
+            renderLabCards();
+            updateAllBadges();
+            initializeFirebaseServices();
+        });
+
+        function getMonthLabels(yyyyMm) {
+            if (!yyyyMm || !yyyyMm.includes('-')) {
+                return { currentLabel: 'Tháng 12/2026', nextLabel: 'Tháng 01/2027', shortCurrent: 'T12/2026', shortNext: 'T01/2027' };
+            }
+            const [yearStr, monthStr] = yyyyMm.split('-');
+            let year = parseInt(yearStr, 10);
+            let month = parseInt(monthStr, 10);
+
+            let nextMonth = month + 1;
+            let nextYear = year;
+            if (nextMonth > 12) {
+                nextMonth = 1;
+                nextYear += 1;
+            }
+
+            const curM = String(month).padStart(2, '0');
+            const nxtM = String(nextMonth).padStart(2, '0');
+
+            return {
+                currentLabel: `Tháng ${curM}/${year}`,
+                nextLabel: `Tháng ${nxtM}/${nextYear}`,
+                shortCurrent: `T${curM}/${year}`,
+                shortNext: `T${nxtM}/${nextYear}`
+            };
+        }
+
+        function updateMonthDisplays() {
+            const labels = getMonthLabels(appState.meta.reportMonth);
+            document.getElementById('meta-nextMonthLabel').value = labels.nextLabel;
+            document.getElementById('display-current-month').textContent = labels.currentLabel;
+            document.getElementById('display-next-month').textContent = labels.nextLabel;
+
+            // Cập nhật tiêu đề cột trên giao diện nếu đang mở
+            document.querySelectorAll('.card-actual-month-label').forEach(el => {
+                el.textContent = labels.currentLabel;
+            });
+            document.querySelectorAll('.card-plan-month-label').forEach(el => {
+                el.textContent = labels.nextLabel;
+            });
+        }
+
+        function bindMetaEvents() {
+            const monthEl = document.getElementById('meta-reportMonth');
+            const hospitalEl = document.getElementById('meta-hospitalName');
+            const deptEl = document.getElementById('meta-deptName');
+            const compilerEl = document.getElementById('meta-compilerName');
+
+            monthEl.value = appState.meta.reportMonth;
+            hospitalEl.value = appState.meta.hospitalName;
+            deptEl.value = appState.meta.deptName;
+            compilerEl.value = appState.meta.compilerName;
+
+            monthEl.addEventListener('change', (e) => {
+                appState.meta.reportMonth = e.target.value;
+                updateMonthDisplays();
+                if (currentTab === 'PREVIEW') renderExcelPreviewTable();
+                if (window.reportCloudReady && window.firebaseAuthUser) {
+                    loadCloudReportForCurrentMonth();
+                } else {
+                    saveToStorage();
+                }
+            });
+
+            hospitalEl.addEventListener('input', (e) => {
+                appState.meta.hospitalName = e.target.value;
+                saveToStorage();
+                if (currentTab === 'PREVIEW') renderExcelPreviewTable();
+            });
+
+            deptEl.addEventListener('input', (e) => {
+                appState.meta.deptName = e.target.value;
+                saveToStorage();
+                if (currentTab === 'PREVIEW') renderExcelPreviewTable();
+            });
+
+            compilerEl.addEventListener('input', (e) => {
+                appState.meta.compilerName = e.target.value;
+                saveToStorage();
+                if (currentTab === 'PREVIEW') renderExcelPreviewTable();
+            });
+        }
+
+        // =========================================================================
+        // 3. LƯU TRỮ LOCALSTORAGE & CẬP NHẬT BADGE TIẾN ĐỘ
+        // =========================================================================
+        function loadFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed.meta) appState.meta = { ...appState.meta, ...parsed.meta };
+                    if (parsed.labs) {
+                        Object.keys(LABS).forEach(labKey => {
+                            if (parsed.labs[labKey]) {
+                                CATEGORIES.forEach(cat => {
+                                    if (parsed.labs[labKey][cat.key]) {
+                                        appState.labs[labKey][cat.key] = {
+                                            actual: parsed.labs[labKey][cat.key].actual || '',
+                                            plan: parsed.labs[labKey][cat.key].plan || ''
+                                        };
+                                    }
+                                });
+                            }
+                        });
+                    }
+                }
+            } catch (err) {
+                console.error('Lỗi đọc localStorage:', err);
+            }
+        }
+
+        let cloudSaveTimer = null;
+        let cloudUnsubscribe = null;
+        let applyingCloudData = false;
+        let lastCloudStateJson = '';
+
+        function saveToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+                const statusEl = document.getElementById('save-status');
+                if (!window.firebaseAuthUser || !window.reportCloudReady) {
+                    statusEl.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> Chờ đồng bộ đám mây';
+                    return;
+                }
+                if (applyingCloudData) return;
+                statusEl.innerHTML = '<i class="fa-solid fa-arrows-rotate"></i> Đang chờ đồng bộ...';
+                clearTimeout(cloudSaveTimer);
+                cloudSaveTimer = setTimeout(saveCurrentReportToCloud, 900);
+            } catch (err) {
+                showToast('Không thể lưu dữ liệu vào bộ nhớ trình duyệt!', 'error');
+            }
+        }
+
+        async function saveCurrentReportToCloud() {
+            if (!window.firebaseAuthUser || !window.reportCloudReady || applyingCloudData) return;
+            const reportMonth = appState.meta.reportMonth;
+            const stateToSave = JSON.parse(JSON.stringify(appState));
+            const stateJson = JSON.stringify(stateToSave);
+            if (stateJson === lastCloudStateJson) return;
+            try {
+                await window.firebaseDb.collection('monthlyReports').doc(reportMonth).set({
+                    reportMonth, state: stateToSave,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    updatedBy: window.firebaseAuthUser.uid,
+                    updatedByEmail: window.firebaseAuthUser.email || ''
+                }, { merge: true });
+                lastCloudStateJson = stateJson;
+                document.getElementById('save-status').innerHTML =
+                    '<i class="fa-solid fa-cloud-check"></i> Đã đồng bộ đám mây';
+            } catch (err) {
+                console.error('Firestore save error:', err);
+                document.getElementById('save-status').innerHTML =
+                    '<i class="fa-solid fa-triangle-exclamation"></i> Lỗi đồng bộ';
+                showToast('Không thể đồng bộ dữ liệu. Kiểm tra kết nối hoặc quyền Firestore.', 'error');
+            }
+        }
+
+        function initializeFirebaseServices() {
+            const config = window.FIREBASE_CONFIG;
+            const configReady = config && config.apiKey && config.apiKey !== 'YOUR_API_KEY'
+                && config.projectId && config.projectId !== 'YOUR_PROJECT_ID';
+            if (!configReady || typeof firebase === 'undefined') {
+                document.getElementById('firebase-setup-warning').classList.remove('hidden');
+                document.getElementById('login-error').textContent =
+                    'Ứng dụng chưa được cấu hình Firebase. Vui lòng hoàn tất file firebase-config.js.';
+                document.getElementById('login-error').classList.remove('hidden');
+                return;
+            }
+            try {
+                if (!firebase.apps.length) firebase.initializeApp(config);
+                window.firebaseAuth = firebase.auth();
+                window.firebaseDb = firebase.firestore();
+
+                document.getElementById('login-form').addEventListener('submit', async (event) => {
+                    event.preventDefault();
+                    const email = document.getElementById('login-email').value.trim();
+                    const password = document.getElementById('login-password').value;
+                    const button = document.getElementById('login-submit');
+                    const errorEl = document.getElementById('login-error');
+                    button.disabled = true;
+                    button.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i>Đang đăng nhập...';
+                    errorEl.classList.add('hidden');
+                    try {
+                        await window.firebaseAuth.signInWithEmailAndPassword(email, password);
+                    } catch (err) {
+                        errorEl.textContent = firebaseAuthErrorMessage(err.code);
+                        errorEl.classList.remove('hidden');
+                    } finally {
+                        button.disabled = false;
+                        button.innerHTML = '<i class="fa-solid fa-right-to-bracket mr-2"></i>Đăng nhập';
+                    }
+                });
+
+                window.firebaseAuth.onAuthStateChanged(async (user) => {
+                    window.firebaseAuthUser = user || null;
+                    const loginScreen = document.getElementById('login-screen');
+                    const appShell = document.getElementById('app-shell');
+                    if (!user) {
+                        window.reportCloudReady = false;
+                        if (cloudUnsubscribe) cloudUnsubscribe();
+                        cloudUnsubscribe = null;
+                        appShell.classList.add('hidden');
+                        loginScreen.classList.remove('hidden');
+                        document.getElementById('signed-in-user').textContent = '';
+                        return;
+                    }
+                    loginScreen.classList.add('hidden');
+                    appShell.classList.remove('hidden');
+                    document.getElementById('signed-in-user').textContent = user.email || '';
+                    window.reportCloudReady = true;
+                    await loadCloudReportForCurrentMonth();
+                });
+            } catch (err) {
+                console.error('Firebase initialization error:', err);
+                document.getElementById('login-error').textContent =
+                    'Không thể khởi tạo Firebase. Kiểm tra cấu hình dự án.';
+                document.getElementById('login-error').classList.remove('hidden');
+            }
+        }
+
+        function firebaseAuthErrorMessage(code) {
+            const messages = {
+                'auth/invalid-email': 'Địa chỉ email không hợp lệ.',
+                'auth/user-disabled': 'Tài khoản đã bị vô hiệu hóa.',
+                'auth/user-not-found': 'Không tìm thấy tài khoản.',
+                'auth/wrong-password': 'Mật khẩu không chính xác.',
+                'auth/invalid-credential': 'Email hoặc mật khẩu không chính xác.',
+                'auth/too-many-requests': 'Đăng nhập quá nhiều lần. Vui lòng thử lại sau.',
+                'auth/network-request-failed': 'Lỗi kết nối mạng. Vui lòng thử lại.'
+            };
+            return messages[code] || ('Đăng nhập thất bại: ' + code);
+        }
+
+        async function loadCloudReportForCurrentMonth() {
+            if (!window.firebaseAuthUser || !window.reportCloudReady) return;
+            if (cloudUnsubscribe) cloudUnsubscribe();
+            const reportMonth = appState.meta.reportMonth;
+            const statusEl = document.getElementById('save-status');
+            statusEl.innerHTML = '<i class="fa-solid fa-cloud-arrow-down"></i> Đang tải dữ liệu...';
+            const reportRef = window.firebaseDb.collection('monthlyReports').doc(reportMonth);
+            cloudUnsubscribe = reportRef.onSnapshot((snapshot) => {
+                if (snapshot.exists && snapshot.data().state) {
+                    const cloudState = snapshot.data().state;
+                    const cloudJson = JSON.stringify(cloudState);
+                    if (cloudJson !== JSON.stringify(appState)) {
+                        applyingCloudData = true;
+                        appState = cloudState;
+                        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+                        bindMetaValuesFromState();
+                        updateMonthDisplays();
+                        if (currentTab === 'PREVIEW') renderExcelPreviewTable();
+                        else renderLabCards();
+                        updateAllBadges();
+                        applyingCloudData = false;
+                    }
+                    lastCloudStateJson = JSON.stringify(appState);
+                    statusEl.innerHTML = '<i class="fa-solid fa-cloud-check"></i> Đã đồng bộ đám mây';
+                } else {
+                    appState.labs = {
+                        SH_HH_MD: createEmptyLabData(),
+                        VKS: createEmptyLabData(),
+                        SHPT: createEmptyLabData()
+                    };
+                    applyingCloudData = true;
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+                    bindMetaValuesFromState();
+                    updateMonthDisplays();
+                    if (currentTab === 'PREVIEW') renderExcelPreviewTable();
+                    else renderLabCards();
+                    updateAllBadges();
+                    applyingCloudData = false;
+                    lastCloudStateJson = '';
+                    statusEl.innerHTML = '<i class="fa-solid fa-cloud-check"></i> Tháng mới - chưa có dữ liệu';
+                }
+            }, (err) => {
+                console.error('Firestore listener error:', err);
+                statusEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Không đọc được dữ liệu';
+                showToast('Không đọc được báo cáo trên Firestore. Kiểm tra Firestore Rules.', 'error');
+            });
+        }
+
+        function bindMetaValuesFromState() {
+            document.getElementById('meta-reportMonth').value = appState.meta.reportMonth || '';
+            document.getElementById('meta-hospitalName').value = appState.meta.hospitalName || '';
+            document.getElementById('meta-deptName').value = appState.meta.deptName || '';
+            document.getElementById('meta-compilerName').value = appState.meta.compilerName || '';
+        }
+
+        async function signOutUser() {
+            if (window.firebaseAuth) {
+                try { await window.firebaseAuth.signOut(); }
+                catch (err) { showToast('Không thể đăng xuất: ' + err.message, 'error'); }
+            }
+        }
+
+        function getLabCompletedCount(labKey) {
+            let count = 0;
+            CATEGORIES.forEach(cat => {
+                const item = appState.labs[labKey][cat.key];
+                if ((item.actual && item.actual.trim() !== '') || (item.plan && item.plan.trim() !== '')) {
+                    count++;
+                }
+            });
+            return count;
+        }
+
+        function updateAllBadges() {
+            Object.keys(LABS).forEach(labKey => {
+                const count = getLabCompletedCount(labKey);
+                const badge = document.getElementById(`badge-${labKey}`);
+                if (badge) {
+                    badge.textContent = `${count}/7`;
+                }
+            });
+            if (currentTab !== 'PREVIEW') {
+                const curCount = getLabCompletedCount(currentTab);
+                document.getElementById('current-lab-progress-text').textContent = `Tiến độ hoàn thành: ${curCount}/7 hạng mục`;
+            }
+        }
+
+        // =========================================================================
+        // 4. CHUYỂN TAB & RENDER GIAO DIỆN 7 THẺ CHUYÊN MÔN
+        // =========================================================================
+        function switchTab(tabKey) {
+            currentTab = tabKey;
+
+            // Cập nhật giao diện các nút Tab
+            ['SH_HH_MD', 'VKS', 'SHPT', 'PREVIEW'].forEach(key => {
+                const btn = document.getElementById(`tab-${key}`);
+                const badge = document.getElementById(`badge-${key}`);
+                if (key === tabKey) {
+                    if (key === 'PREVIEW') {
+                        btn.className = 'nav-tab flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 bg-emeraldmed-700 text-white shadow-xs';
+                    } else {
+                        btn.className = 'nav-tab flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 bg-medblue-800 text-white shadow-xs';
+                        if (badge) badge.className = 'text-xs px-2 py-0.5 rounded-full bg-white/25 text-white font-bold';
+                    }
+                } else {
+                    if (key === 'PREVIEW') {
+                        btn.className = 'nav-tab flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 bg-emeraldmed-50 text-emeraldmed-700 border border-emeraldmed-200 hover:bg-emeraldmed-100';
+                    } else {
+                        btn.className = 'nav-tab flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 bg-slate-100 text-slate-700 hover:bg-slate-200';
+                        if (badge) badge.className = 'text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold';
+                    }
+                }
+            });
+
+            if (tabKey === 'PREVIEW') {
+                document.getElementById('lab-editor-section').classList.add('hidden');
+                document.getElementById('excel-preview-section').classList.remove('hidden');
+                renderExcelPreviewTable();
+            } else {
+                document.getElementById('excel-preview-section').classList.add('hidden');
+                document.getElementById('lab-editor-section').classList.remove('hidden');
+                renderLabCards();
+                updateAllBadges();
+            }
+        }
+
+        function renderLabCards() {
+            const labConfig = LABS[currentTab];
+            if (!labConfig) return;
+
+            document.getElementById('current-lab-title').textContent = labConfig.fullName;
+            document.getElementById('current-lab-desc').textContent = labConfig.description;
+
+            const labels = getMonthLabels(appState.meta.reportMonth);
+            const container = document.getElementById('seven-cards-container');
+            container.innerHTML = '';
+
+            CATEGORIES.forEach(cat => {
+                const data = appState.labs[currentTab][cat.key];
+                const isDone = (data.actual && data.actual.trim() !== '') || (data.plan && data.plan.trim() !== '');
+
+                const card = document.createElement('div');
+                card.className = `bg-white rounded-xl shadow-xs border transition overflow-hidden ${isDone ? 'border-emeraldmed-300' : 'border-slate-200 hover:border-medblue-300'}`;
+
+                card.innerHTML = `
+                    <!-- Header thẻ chuyên mục -->
+                    <div class="bg-slate-50/90 px-4 sm:px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-7 h-7 rounded-lg bg-medblue-800 text-white font-bold text-sm flex items-center justify-center shadow-2xs">${cat.num}</span>
+                            <h3 class="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                                <i class="fa-solid ${cat.icon} text-medblue-600"></i>
+                                <span>${cat.title}</span>
+                            </h3>
+                            <span id="status-pill-${cat.key}" class="text-[11px] px-2 py-0.5 rounded-full font-semibold ${isDone ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">
+                                ${isDone ? 'Đã nhập' : 'Chưa nhập'}
+                            </span>
+                        </div>
+
+                        <!-- Các nút thao tác nhanh trên từng thẻ -->
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="setNoIssueForCategory('${cat.key}')" class="px-2.5 py-1 rounded-md text-xs font-medium bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 transition flex items-center gap-1" title="Điền 'Không phát sinh' cho cả 2 cột">
+                                <i class="fa-solid fa-ban text-slate-400"></i> Không phát sinh
+                            </button>
+                            <button type="button" onclick="copyActualToPlan('${cat.key}')" class="px-2.5 py-1 rounded-md text-xs font-medium bg-medblue-50 hover:bg-medblue-100 text-medblue-700 border border-medblue-200 transition flex items-center gap-1" title="Sao chép nội dung từ cột Thực hiện sang cột Kế hoạch">
+                                <i class="fa-solid fa-arrow-right"></i> Chép sang Kế hoạch
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Thân thẻ: 2 cột song song (Trái: Thực hiện trong tháng | Phải: Kế hoạch tháng tiếp theo) -->
+                    <div class="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <!-- Cột trái: Kết quả hoạt động trong tháng -->
+                        <div class="flex flex-col">
+                            <label class="flex items-center justify-between text-xs font-bold text-medblue-800 uppercase mb-1.5">
+                                <span><i class="fa-solid fa-clipboard-check mr-1.5 text-medblue-600"></i>(A) Kết quả thực hiện (<span class="card-actual-month-label">${labels.currentLabel}</span>)</span>
+                            </label>
+                            <textarea
+                                id="input-${cat.key}-actual"
+                                rows="4"
+                                placeholder="${cat.actualPlaceholder}"
+                                class="w-full flex-grow p-3 text-sm text-slate-800 bg-blue-50/20 border border-slate-300 rounded-lg focus:bg-white focus:ring-2 focus:ring-medblue-600 focus:border-medblue-600 outline-none transition leading-relaxed"
+                            >${escapeHtml(data.actual)}</textarea>
+                        </div>
+
+                        <!-- Cột phải: Kế hoạch tháng tiếp theo -->
+                        <div class="flex flex-col">
+                            <label class="flex items-center justify-between text-xs font-bold text-emeraldmed-700 uppercase mb-1.5">
+                                <span><i class="fa-solid fa-calendar-plus mr-1.5 text-emeraldmed-600"></i>(B) Kế hoạch thực hiện (<span class="card-plan-month-label">${labels.nextLabel}</span>)</span>
+                            </label>
+                            <textarea
+                                id="input-${cat.key}-plan"
+                                rows="4"
+                                placeholder="${cat.planPlaceholder}"
+                                class="w-full flex-grow p-3 text-sm text-slate-800 bg-emerald-50/20 border border-slate-300 rounded-lg focus:bg-white focus:ring-2 focus:ring-emeraldmed-600 focus:border-emeraldmed-600 outline-none transition leading-relaxed"
+                            >${escapeHtml(data.plan)}</textarea>
+                        </div>
+                    </div>
+                `;
+
+                container.appendChild(card);
+
+                // Gắn sự kiện nhập liệu real-time
+                const actualTextarea = document.getElementById(`input-${cat.key}-actual`);
+                const planTextarea = document.getElementById(`input-${cat.key}-plan`);
+
+                const handleFieldChange = () => {
+                    appState.labs[currentTab][cat.key].actual = actualTextarea.value;
+                    appState.labs[currentTab][cat.key].plan = planTextarea.value;
+                    saveToStorage();
+                    updateAllBadges();
+
+                    const done = (actualTextarea.value.trim() !== '') || (planTextarea.value.trim() !== '');
+                    const pill = document.getElementById(`status-pill-${cat.key}`);
+                    if (pill) {
+                        pill.textContent = done ? 'Đã nhập' : 'Chưa nhập';
+                        pill.className = `text-[11px] px-2 py-0.5 rounded-full font-semibold ${done ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`;
+                    }
+                };
+
+                actualTextarea.addEventListener('input', handleFieldChange);
+                planTextarea.addEventListener('input', handleFieldChange);
+            });
+        }
+
+        // Các hàm tiện ích thao tác nhanh trên từng thẻ
+        function setNoIssueForCategory(catKey) {
+            const actualEl = document.getElementById(`input-${catKey}-actual`);
+            const planEl = document.getElementById(`input-${catKey}-plan`);
+            if (actualEl && !actualEl.value.trim()) actualEl.value = '- Không phát sinh.';
+            if (planEl && !planEl.value.trim()) planEl.value = '- Duy trì hoạt động thường quy, không phát sinh mới.';
+            actualEl.dispatchEvent(new Event('input'));
+            showToast('Đã điền nhanh "Không phát sinh" cho mục này.', 'info');
+        }
+
+        function copyActualToPlan(catKey) {
+            const actualEl = document.getElementById(`input-${catKey}-actual`);
+            const planEl = document.getElementById(`input-${catKey}-plan`);
+            if (actualEl && planEl) {
+                if (!actualEl.value.trim()) {
+                    showToast('Cột Thực hiện đang trống, chưa có nội dung để chép!', 'error');
+                    return;
+                }
+                planEl.value = actualEl.value;
+                planEl.dispatchEvent(new Event('input'));
+                showToast('Đã sao chép nội dung sang cột Kế hoạch.', 'success');
+            }
+        }
+
+        function markAllNoIssuesForCurrentLab() {
+            let updated = 0;
+            CATEGORIES.forEach(cat => {
+                const item = appState.labs[currentTab][cat.key];
+                if (!item.actual.trim()) {
+                    item.actual = '- Không phát sinh.';
+                    updated++;
+                }
+                if (!item.plan.trim()) {
+                    item.plan = '- Duy trì hoạt động thường quy.';
+                    updated++;
+                }
+            });
+            saveToStorage();
+            renderLabCards();
+            updateAllBadges();
+            showToast(`Đã điền "Không phát sinh" vào ${updated} ô còn trống của ${LABS[currentTab].shortName}.`, 'success');
+        }
+
+        // =========================================================================
+        // 5. RENDER BẢNG XEM TRƯỚC EXCEL (TAB 4)
+        // =========================================================================
+        function renderExcelPreviewTable() {
+            const labels = getMonthLabels(appState.meta.reportMonth);
+            document.getElementById('preview-hospital-header').textContent = `${appState.meta.hospitalName.toUpperCase()} - ${appState.meta.deptName.toUpperCase()}`;
+            document.getElementById('preview-report-title').textContent = `BÁO CÁO HOẠT ĐỘNG ${labels.currentLabel.toUpperCase()} VÀ KẾ HOẠCH ${labels.nextLabel.toUpperCase()}`;
+            document.getElementById('preview-compiler-subtitle').textContent = `Người tổng hợp: ${appState.meta.compilerName || '....................'}`;
+
+            document.querySelectorAll('.th-actual-label').forEach(el => {
+                el.textContent = `Thực hiện (${labels.shortCurrent})`;
+            });
+            document.querySelectorAll('.th-plan-label').forEach(el => {
+                el.textContent = `Kế hoạch (${labels.shortNext})`;
+            });
+
+            const tbody = document.getElementById('excel-preview-tbody');
+            tbody.innerHTML = '';
+
+            const formatCell = (val) => {
+                if (!val || !val.trim()) return `<span class="text-slate-400 italic text-xs">- Chưa nhập -</span>`;
+                return `<div class="whitespace-pre-line text-slate-800 leading-relaxed">${escapeHtml(val.trim())}</div>`;
+            };
+
+            CATEGORIES.forEach((cat, idx) => {
+                const tr = document.createElement('tr');
+                tr.className = idx % 2 === 0 ? 'bg-white hover:bg-blue-50/30' : 'bg-slate-50/70 hover:bg-blue-50/30';
+
+                const sh = appState.labs.SH_HH_MD[cat.key];
+                const vks = appState.labs.VKS[cat.key];
+                const shpt = appState.labs.SHPT[cat.key];
+
+                tr.innerHTML = `
+                    <td class="text-center font-bold text-slate-700">${cat.num}</td>
+                    <td class="font-bold text-medblue-900 bg-slate-100/60">${escapeHtml(cat.title)}</td>
+                    <td>${formatCell(sh.actual)}</td>
+                    <td class="bg-emerald-50/20">${formatCell(sh.plan)}</td>
+                    <td>${formatCell(vks.actual)}</td>
+                    <td class="bg-emerald-50/20">${formatCell(vks.plan)}</td>
+                    <td>${formatCell(shpt.actual)}</td>
+                    <td class="bg-emerald-50/20">${formatCell(shpt.plan)}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // =========================================================================
+        // 6. DỮ LIỆU MẪU THỰC TẾ NGÀNH XÉT NGHIỆM & XÓA DỮ LIỆU
+        // =========================================================================
+        function fillSampleData() {
+            appState.labs = {
+                SH_HH_MD: {
+                    equipment: {
+                        actual: '- Hệ thống sinh hóa miễn dịch Cobas 8000 (02 module) và máy huyết học Sysmex XN-1000 vận hành ổn định 24/7.\n- Đã hoàn thành bảo dưỡng định kỳ tháng và hiệu chuẩn (Calibration) toàn bộ thông số.',
+                        plan: '- Bảo dưỡng định kỳ máy đông máu tự động ACL TOP 550.\n- Đề xuất bổ sung 01 máy ly tâm lạnh dự phòng phục vụ giờ cao điểm.'
+                    },
+                    personnel: {
+                        actual: '- Tổng số: 18 nhân sự (02 BS CKI, 01 ThS, 12 CNXN, 03 KTV). 100% đảm bảo lịch trực và quy trình nội kiểm.',
+                        plan: '- Phân công lại vị trí trực Tết/lễ đảm bảo nhân lực 24/24.\n- Cử 01 CNXN phụ trách giám sát chỉ số chất lượng TAT.'
+                    },
+                    training: {
+                        actual: '- Sinh hoạt chuyên môn nội bộ 02 buổi về biện luận khí máu động mạch và dấu ấn tim mạch.\n- 02 CN tham gia lớp CME về ISO 15189:2022.',
+                        plan: '- Tổ chức tập huấn nội bộ quy trình xử lý mẫu huyết tán và cảnh báo giá trị nguy hiểm.\n- Cử 01 BS tham dự hội nghị Hóa sinh lâm sàng toàn quốc.'
+                    },
+                    incidents: {
+                        actual: '- Ghi nhận 03 SKPH giai đoạn trước xét nghiệm (mẫu đông dây/huyết tán từ khoa Nội).\n- Đã liên hệ lấy lại mẫu kịp thời và phản hồi điều dưỡng trưởng khoa.',
+                        plan: '- Giám sát chặt chẽ tỷ lệ mẫu bị từ chối theo từng khoa lâm sàng.\n- Hoàn thành gửi mẫu ngoại kiểm (EQA) chương trình Sinh hóa - Huyết học đúng hạn.'
+                    },
+                    newTech: {
+                        actual: '- Triển khai chính thức xét nghiệm định lượng Procalcitonin (PCT) và NT-proBNP tự động phục vụ hồi sức cấp cứu.',
+                        plan: '- Hoàn thiện hồ sơ thẩm định phương pháp (Method Verification) xét nghiệm Anti-CCP và Ferritin.'
+                    },
+                    research: {
+                        actual: '- Áp dụng sáng kiến "Cảnh báo giá trị nguy hiểm tự động qua LIS-HIS" giúp giảm thời gian trả kết quả cấp cứu từ 42 phút xuống 27 phút.',
+                        plan: '- Tiếp tục thu thập số liệu đề tài NCKH cấp cơ sở về giá trị tiên lượng của chỉ số NLR trên bệnh nhân viêm phổi nặng.'
+                    },
+                    externalWork: {
+                        actual: '- Cử 02 KTV tham gia đoàn khám sức khỏe định kỳ ngoại viện cho 450 cán bộ công nhân viên doanh nghiệp trên địa bàn.',
+                        plan: '- Tham gia đoàn chỉ đạo tuyến hỗ trợ kỹ thuật nội kiểm sinh hóa cho Bệnh viện đa khoa khu vực tuyến huyện.'
+                    }
+                },
+                VKS: {
+                    equipment: {
+                        actual: '- Hệ thống cấy máu tự động Bact/Alert 3D, máy định danh & kháng sinh đồ Vitek 2 Compact, 03 tủ ATSH cấp II hoạt động tốt.',
+                        plan: '- Kiểm định áp suất âm và thay màng lọc HEPA định kỳ cho tủ an toàn sinh học cấp II số 02.'
+                    },
+                    personnel: {
+                        actual: '- Tổng số: 09 nhân sự (01 BS, 06 CNXN, 02 KTV). Nhân lực ổn định, phân công luân phiên hợp lý.',
+                        plan: '- Bố trí nhân sự tăng cường khu vực nuôi cấy vi khuẩn và pha chế môi trường.'
+                    },
+                    training: {
+                        actual: '- Tập huấn nội bộ quy trình an toàn sinh học cấp II và xử lý sự cố tràn đổ bệnh phẩm truyền nhiễm.',
+                        plan: '- Cập nhật hướng dẫn phiên giải kháng sinh đồ theo tiêu chuẩn CLSI phiên bản mới nhất cho toàn bộ nhân viên Lab.'
+                    },
+                    incidents: {
+                        actual: '- Không ghi nhận sự cố an toàn sinh học. 100% mẫu ngoại kiểm định danh vi khuẩn đạt kết quả phù hợp.',
+                        plan: '- Duy trì kiểm tra chất lượng môi trường nuôi cấy (vô khuẩn và khả năng mọc) hàng tuần.'
+                    },
+                    newTech: {
+                        actual: '- Triển khai kỹ thuật nhuộm huỳnh quang phát hiện nhanh trực khuẩn kháng cồn axit (AFB) đạt 140 lượt mẫu trong tháng.',
+                        plan: '- Chuẩn bị hóa chất triển khai kỹ thuật nuôi cấy vi khuẩn kỵ khí và test nhanh kháng nguyên nấm Cryptococcus.'
+                    },
+                    research: {
+                        actual: '- Tổng hợp số liệu kháng sinh đồ quý phục vụ Hội đồng Thuốc và Điều trị bệnh viện.',
+                        plan: '- Viết báo cáo tổng kết đề tài khảo sát tỷ lệ vi khuẩn đa kháng (CRE, MRSA) tại khoa Hồi sức tích cực.'
+                    },
+                    externalWork: {
+                        actual: '- Hỗ trợ lấy mẫu giám sát vi sinh môi trường phòng mổ và kiểm soát nhiễm khuẩn tại 01 cơ sở y tế liên kết.',
+                        plan: '- Tham gia tập huấn ngoại viện về giám sát kháng kháng sinh do Sở Y tế tổ chức.'
+                    }
+                },
+                SHPT: {
+                    equipment: {
+                        actual: '- Hệ thống tách chiết tự động MagNA Pure 96 và 02 máy Real-time PCR (CFX96, Cobas 4800) vận hành ổn định, đảm bảo quy trình 1 chiều.',
+                        plan: '- Bảo trì đầu quang học và hiệu chuẩn block nhiệt hệ thống Real-time PCR CFX96.'
+                    },
+                    personnel: {
+                        actual: '- Tổng số: 07 nhân sự (01 TS, 02 ThS, 04 CNXN). 100% có chứng chỉ an toàn sinh học và thực hành SHPT.',
+                        plan: '- Duy trì định mức nhân sự hiện tại, phân công 01 ThS phụ trách quản lý hồ sơ thiết bị & hóa chất sinh phẩm.'
+                    },
+                    training: {
+                        actual: '- Đào tạo nội bộ kỹ năng phân tích đường cong khuếch đại (Amplification curve) và kiểm soát nhiễm chéo.',
+                        plan: '- Cử 01 ThS tham gia khóa đào tạo chuyên sâu về giải trình tự gen thế hệ mới (NGS) trong chẩn đoán ung thư.'
+                    },
+                    incidents: {
+                        actual: '- Từ chối 02 mẫu bệnh phẩm từ tuyến dưới gửi lên do bảo quản sai nhiệt độ quy định; đã hướng dẫn lại quy trình bảo quản lạnh.',
+                        plan: '- Kiểm soát chặt chẽ chứng âm (NTC) và chứng nội tại (IC) trong tất cả các mẻ chạy PCR.'
+                    },
+                    newTech: {
+                        actual: '- Thực hiện ổn định xét nghiệm đo tải lượng virus HBV-DNA, HCV-RNA ngưỡng phát hiện thấp và HPV genotype.',
+                        plan: '- Thẩm định quy trình xét nghiệm đột biến gen EGFR trên bệnh nhân ung thư phổi không tế bào nhỏ.'
+                    },
+                    research: {
+                        actual: '- Áp dụng sáng kiến tối ưu hóa quy trình tách chiết nucleic acid giúp tiết kiệm 15% vật tư tiêu hao và rút ngắn 30 phút thao tác.',
+                        plan: '- Hoàn thiện bản thảo bài báo khoa học về phân bố kiểu gen virus HPV gửi đăng Tạp chí Y học Việt Nam.'
+                    },
+                    externalWork: {
+                        actual: '- Tiếp nhận và xử lý 85 mẫu xét nghiệm tải lượng virus gửi từ các bệnh viện tuyến dưới và phòng khám vệ tinh.',
+                        plan: '- Mở rộng hợp tác nhận mẫu xét nghiệm SHPT chuyên sâu với 02 bệnh viện đa khoa khu vực lân cận.'
+                    }
+                }
+            };
+
+            saveToStorage();
+            updateAllBadges();
+            if (currentTab === 'PREVIEW') {
+                renderExcelPreviewTable();
+            } else {
+                renderLabCards();
+            }
+            showToast('Đã nạp dữ liệu mẫu đầy đủ cho cả 3 Lab (7 hạng mục)!', 'success');
+        }
+
+        function confirmClearData() {
+            showConfirmModal(
+                'Xóa toàn bộ dữ liệu báo cáo?',
+                'Tất cả nội dung Thực hiện trong tháng và Kế hoạch tháng tiếp theo của cả 3 Lab sẽ bị xóa trắng. Bạn có chắc chắn muốn tiếp tục?',
+                () => {
+                    appState.labs = {
+                        SH_HH_MD: createEmptyLabData(),
+                        VKS: createEmptyLabData(),
+                        SHPT: createEmptyLabData()
+                    };
+                    saveToStorage();
+                    updateAllBadges();
+                    if (currentTab === 'PREVIEW') {
+                        renderExcelPreviewTable();
+                    } else {
+                        renderLabCards();
+                    }
+                    showToast('Đã xóa sạch toàn bộ dữ liệu các Lab.', 'info');
+                }
+            );
+        }
+
+        // =========================================================================
+        // 7. XUẤT BÁO CÁO RA FILE EXCEL (.XLSX ĐA SHEET QUA SHEETJS + FALLBACK .XLS)
+        // =========================================================================
+        function exportToExcel() {
+            const labels = getMonthLabels(appState.meta.reportMonth);
+            const hospital = (appState.meta.hospitalName || 'BỆNH VIỆN ĐA KHOA').toUpperCase();
+            const dept = (appState.meta.deptName || 'KHOA XÉT NGHIỆM').toUpperCase();
+            const compiler = appState.meta.compilerName || '';
+            const todayStr = new Date().toLocaleDateString('vi-VN');
+            const dateSlug = appState.meta.reportMonth || '2026-12';
+
+            // Kiểm tra thư viện SheetJS (XLSX) có sẵn sàng không
+            if (typeof XLSX !== 'undefined' && XLSX.utils) {
+                try {
+                    const wb = XLSX.utils.book_new();
+
+                    // -----------------------------------------------------------------
+                    // SHEET 1: Tong_Hop_Toan_Khoa (Bảng ngang 8 cột đối chiếu 3 Lab)
+                    // -----------------------------------------------------------------
+                    const ws1Data = [
+                        [hospital, '', '', '', 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', '', '', ''],
+                        [dept, '', '', '', 'Độc lập - Tự do - Hạnh phúc', '', '', ''],
+                        [],
+                        [`BÁO CÁO HOẠT ĐỘNG ${labels.currentLabel.toUpperCase()} VÀ KẾ HOẠCH ${labels.nextLabel.toUpperCase()}`],
+                        [`Người tổng hợp: ${compiler}   |   Ngày xuất báo cáo: ${todayStr}`],
+                        [],
+                        [
+                            'STT',
+                            'Nội dung báo cáo',
+                            '1. LAB SH-HH-MD (Sinh hóa - Huyết học - Miễn dịch)',
+                            '',
+                            '2. LAB VKS (Vi ký sinh)',
+                            '',
+                            '3. LAB SHPT (Sinh học phân tử)',
+                            ''
+                        ],
+                        [
+                            '',
+                            '',
+                            `Thực hiện (${labels.shortCurrent})`,
+                            `Kế hoạch (${labels.shortNext})`,
+                            `Thực hiện (${labels.shortCurrent})`,
+                            `Kế hoạch (${labels.shortNext})`,
+                            `Thực hiện (${labels.shortCurrent})`,
+                            `Kế hoạch (${labels.shortNext})`
+                        ]
+                    ];
+
+                    CATEGORIES.forEach(cat => {
+                        const sh = appState.labs.SH_HH_MD[cat.key];
+                        const vks = appState.labs.VKS[cat.key];
+                        const shpt = appState.labs.SHPT[cat.key];
+                        ws1Data.push([
+                            cat.num,
+                            cat.title,
+                            sh.actual || 'Không phát sinh',
+                            sh.plan || 'Duy trì thường quy',
+                            vks.actual || 'Không phát sinh',
+                            vks.plan || 'Duy trì thường quy',
+                            shpt.actual || 'Không phát sinh',
+                            shpt.plan || 'Duy trì thường quy'
+                        ]);
+                    });
+
+                    // Dòng ký tên cuối Sheet 1
+                    ws1Data.push([]);
+                    ws1Data.push(['', 'NGƯỜI TỔNG HỢP BÁO CÁO', '', '', '', 'TRƯỞNG KHOA XÉT NGHIỆM', '', '']);
+                    ws1Data.push(['', '(Ký, ghi rõ họ tên)', '', '', '', '(Ký, ghi rõ họ tên)', '', '']);
+                    ws1Data.push([]);
+                    ws1Data.push([]);
+                    ws1Data.push(['', compiler, '', '', '', '', '', '']);
+
+                    const ws1 = XLSX.utils.aoa_to_sheet(ws1Data);
+
+                    // Gộp ô (Merge cells) cho tiêu đề & header 2 tầng
+                    ws1['!merges'] = [
+                        { s: { r: 0, c: 0 }, e: { r: 0, c: 2 } }, // Tên BV
+                        { s: { r: 1, c: 0 }, e: { r: 1, c: 2 } }, // Tên Khoa
+                        { s: { r: 0, c: 4 }, e: { r: 0, c: 7 } }, // Quốc hiệu
+                        { s: { r: 1, c: 4 }, e: { r: 1, c: 7 } }, // Tiêu ngữ
+                        { s: { r: 3, c: 0 }, e: { r: 3, c: 7 } }, // Tiêu đề báo cáo
+                        { s: { r: 4, c: 0 }, e: { r: 4, c: 7 } }, // Phụ đề người lập
+                        { s: { r: 6, c: 0 }, e: { r: 7, c: 0 } }, // STT
+                        { s: { r: 6, c: 1 }, e: { r: 7, c: 1 } }, // Nội dung báo cáo
+                        { s: { r: 6, c: 2 }, e: { r: 6, c: 3 } }, // Lab SH-HH-MD
+                        { s: { r: 6, c: 4 }, e: { r: 6, c: 5 } }, // Lab VKS
+                        { s: { r: 6, c: 6 }, e: { r: 6, c: 7 } }  // Lab SHPT
+                    ];
+
+                    // Độ rộng các cột Sheet 1
+                    ws1['!cols'] = [
+                        { wch: 6 },   // STT
+                        { wch: 28 },  // Nội dung
+                        { wch: 38 },  // SH thực hiện
+                        { wch: 38 },  // SH kế hoạch
+                        { wch: 38 },  // VKS thực hiện
+                        { wch: 38 },  // VKS kế hoạch
+                        { wch: 38 },  // SHPT thực hiện
+                        { wch: 38 }   // SHPT kế hoạch
+                    ];
+
+                    // Bật wrapText cho toàn bộ ô dữ liệu trong Sheet 1
+                    applyWrapTextToSheet(ws1);
+                    XLSX.utils.book_append_sheet(wb, ws1, 'Tong_Hop_Toan_Khoa');
+
+                    // -----------------------------------------------------------------
+                    // SHEET 2: Chi_Tiet_Theo_Lab (Bảng dọc thuận tiện Filter trong Excel)
+                    // -----------------------------------------------------------------
+                    const ws2Data = [
+                        [`BẢNG CHI TIẾT HOẠT ĐỘNG ${labels.currentLabel.toUpperCase()} & KẾ HOẠCH ${labels.nextLabel.toUpperCase()} - ${dept}`],
+                        [`Đơn vị: ${hospital}   |   Người tổng hợp: ${compiler}`],
+                        [],
+                        [
+                            'Phòng Xét Nghiệm',
+                            'STT',
+                            'Nội dung chuyên môn',
+                            `Hoạt động thực hiện (${labels.currentLabel})`,
+                            `Kế hoạch thực hiện (${labels.nextLabel})`,
+                            'Ghi chú / Đánh giá'
+                        ]
+                    ];
+
+                    Object.keys(LABS).forEach(labKey => {
+                        const labInfo = LABS[labKey];
+                        CATEGORIES.forEach(cat => {
+                            const item = appState.labs[labKey][cat.key];
+                            ws2Data.push([
+                                labInfo.shortName,
+                                cat.num,
+                                cat.title,
+                                item.actual || 'Không phát sinh',
+                                item.plan || 'Duy trì thường quy',
+                                ''
+                            ]);
+                        });
+                    });
+
+                    const ws2 = XLSX.utils.aoa_to_sheet(ws2Data);
+                    ws2['!merges'] = [
+                        { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } },
+                        { s: { r: 1, c: 0 }, e: { r: 1, c: 5 } }
+                    ];
+                    ws2['!cols'] = [
+                        { wch: 18 }, // Phòng XN
+                        { wch: 6 },  // STT
+                        { wch: 30 }, // Nội dung
+                        { wch: 50 }, // Hoạt động trong tháng
+                        { wch: 50 }, // Kế hoạch tháng sau
+                        { wch: 24 }  // Ghi chú
+                    ];
+                    // Bật AutoFilter tại hàng tiêu đề (hàng index 3 -> A4:F25)
+                    ws2['!autofilter'] = { ref: `A4:F${4 + Object.keys(LABS).length * CATEGORIES.length}` };
+                    applyWrapTextToSheet(ws2);
+                    XLSX.utils.book_append_sheet(wb, ws2, 'Chi_Tiet_Theo_Lab');
+
+                    // -----------------------------------------------------------------
+                    // SHEET 3, 4, 5: Từng sheet riêng cho mỗi Lab
+                    // -----------------------------------------------------------------
+                    Object.keys(LABS).forEach(labKey => {
+                        const labInfo = LABS[labKey];
+                        const labRows = [
+                            [`${hospital} - ${dept}`],
+                            [`BÁO CÁO HOẠT ĐỘNG ${labels.currentLabel.toUpperCase()} & KẾ HOẠCH ${labels.nextLabel.toUpperCase()}`],
+                            [`Bộ phận: ${labInfo.fullName}`],
+                            [],
+                            [
+                                'STT',
+                                'Nội dung báo cáo',
+                                `Kết quả hoạt động (${labels.currentLabel})`,
+                                `Kế hoạch thực hiện (${labels.nextLabel})`,
+                                'Ghi chú'
+                            ]
+                        ];
+
+                        CATEGORIES.forEach(cat => {
+                            const item = appState.labs[labKey][cat.key];
+                            labRows.push([
+                                cat.num,
+                                cat.title,
+                                item.actual || 'Không phát sinh',
+                                item.plan || 'Duy trì thường quy',
+                                ''
+                            ]);
+                        });
+
+                        labRows.push([]);
+                        labRows.push(['', 'TRƯỞNG NHÓM / PHỤ TRÁCH LAB', '', 'TRƯỞNG KHOA XÉT NGHIỆM', '']);
+
+                        const wsLab = XLSX.utils.aoa_to_sheet(labRows);
+                        wsLab['!merges'] = [
+                            { s: { r: 0, c: 0 }, e: { r: 0, c: 4 } },
+                            { s: { r: 1, c: 0 }, e: { r: 1, c: 4 } },
+                            { s: { r: 2, c: 0 }, e: { r: 2, c: 4 } }
+                        ];
+                        wsLab['!cols'] = [
+                            { wch: 6 },
+                            { wch: 30 },
+                            { wch: 52 },
+                            { wch: 52 },
+                            { wch: 24 }
+                        ];
+                        applyWrapTextToSheet(wsLab);
+                        XLSX.utils.book_append_sheet(wb, wsLab, labInfo.sheetName);
+                    });
+
+                    // Xuất file .xlsx
+                    const fileName = `BaoCao_KhoaXetNghiem_${dateSlug}.xlsx`;
+                    XLSX.writeFile(wb, fileName);
+                    showToast(`Đã xuất thành công file Excel đa Sheet: ${fileName}`, 'success');
+                    return;
+                } catch (err) {
+                    console.warn('SheetJS gặp lỗi, chuyển sang chế độ Fallback HTML-Excel:', err);
+                }
+            }
+
+            // Cơ chế Fallback nếu mất mạng không tải được CDN SheetJS -> Xuất chuẩn HTML-Excel (.xls)
+            exportFallbackHtmlExcel(labels, hospital, dept, compiler, dateSlug);
+        }
+
+        function applyWrapTextToSheet(ws) {
+            if (!ws['!ref']) return;
+            const range = XLSX.utils.decode_range(ws['!ref']);
+            for (let R = range.s.r; R <= range.e.r; ++R) {
+                for (let C = range.s.c; C <= range.e.c; ++C) {
+                    const cellRef = XLSX.utils.encode_cell({ r: R, c: C });
+                    if (!ws[cellRef]) continue;
+                    if (!ws[cellRef].s) ws[cellRef].s = {};
+                    ws[cellRef].s.alignment = { wrapText: true, vertical: 'top' };
+                }
+            }
+        }
+
+        function exportFallbackHtmlExcel(labels, hospital, dept, compiler, dateSlug) {
+            let rowsHtml = '';
+            CATEGORIES.forEach(cat => {
+                const sh = appState.labs.SH_HH_MD[cat.key];
+                const vks = appState.labs.VKS[cat.key];
+                const shpt = appState.labs.SHPT[cat.key];
+                const fmt = (t) => escapeHtml(t || 'Không phát sinh').replace(/\n/g, '<br/>');
+
+                rowsHtml += `
+                    <tr>
+                        <td style="text-align:center; font-weight:bold;">${cat.num}</td>
+                        <td style="font-weight:bold; background:#f8fafc;">${escapeHtml(cat.title)}</td>
+                        <td>${fmt(sh.actual)}</td>
+                        <td>${fmt(sh.plan)}</td>
+                        <td>${fmt(vks.actual)}</td>
+                        <td>${fmt(vks.plan)}</td>
+                        <td>${fmt(shpt.actual)}</td>
+                        <td>${fmt(shpt.plan)}</td>
+                    </tr>
+                `;
+            });
+
+            const htmlExcel = `
+                <html xmlns:o="urn:schemas-microsoft-com:office:office"
+                      xmlns:x="urn:schemas-microsoft-com:office:excel"
+                      xmlns="http://www.w3.org/TR/REC-html40">
+                <head>
+                    <meta charset="utf-8">
+                    <style>
+                        body, table { font-family: "Times New Roman", Arial, sans-serif; font-size: 11pt; }
+                        table { border-collapse: collapse; width: 100%; }
+                        th, td { border: 1px solid #000000; padding: 6px; vertical-align: top; mso-number-format:"\@"; }
+                        th { background-color: #0f4c81; color: #ffffff; font-weight: bold; text-align: center; }
+                    </style>
+                </head>
+                <body>
+                    <table>
+                        <tr><td colspan="8" style="border:none; font-weight:bold; font-size:12pt;">${escapeHtml(hospital)} - ${escapeHtml(dept)}</td></tr>
+                        <tr><td colspan="8" style="border:none; font-weight:bold; font-size:14pt; text-align:center;">BÁO CÁO HOẠT ĐỘNG ${labels.currentLabel.toUpperCase()} VÀ KẾ HOẠCH ${labels.nextLabel.toUpperCase()}</td></tr>
+                        <tr><td colspan="8" style="border:none; text-align:center;">Người tổng hợp: ${escapeHtml(compiler)}</td></tr>
+                        <tr><td colspan="8" style="border:none;"></td></tr>
+                        <tr>
+                            <th rowspan="2">STT</th>
+                            <th rowspan="2">Nội dung báo cáo</th>
+                            <th colspan="2">1. LAB SH-HH-MD</th>
+                            <th colspan="2">2. LAB VKS</th>
+                            <th colspan="2">3. LAB SHPT</th>
+                        </tr>
+                        <tr>
+                            <th style="background:#1d4ed8;">Thực hiện (${labels.shortCurrent})</th>
+                            <th style="background:#059669;">Kế hoạch (${labels.shortNext})</th>
+                            <th style="background:#1d4ed8;">Thực hiện (${labels.shortCurrent})</th>
+                            <th style="background:#059669;">Kế hoạch (${labels.shortNext})</th>
+                            <th style="background:#1d4ed8;">Thực hiện (${labels.shortCurrent})</th>
+                            <th style="background:#059669;">Kế hoạch (${labels.shortNext})</th>
+                        </tr>
+                        ${rowsHtml}
+                    </table>
+                    </div><!-- /#app-shell -->
+</body>
+                </html>
+            `;
+
+            const blob = new Blob(['\ufeff', htmlExcel], { type: 'application/vnd.ms-excel;charset=utf-8' });
+            const fileName = `BaoCao_KhoaXetNghiem_${dateSlug}.xls`;
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+
+            showToast(`Đã xuất file Excel (chế độ Offline): ${fileName}`, 'success');
+        }
+
+        // =========================================================================
+        // 8. TIỆN ÍCH UI (TOAST, CONFIRM MODAL, ESCAPE HTML)
+        // =========================================================================
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const styles = {
+                success: 'bg-emeraldmed-700 text-white border-emerald-500',
+                error: 'bg-red-600 text-white border-red-500',
+                info: 'bg-medblue-800 text-white border-blue-600'
+            };
+            const icons = {
+                success: 'fa-circle-check',
+                error: 'fa-circle-xmark',
+                info: 'fa-circle-info'
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-medium transition-all duration-300 ${styles[type] || styles.info}`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-x-4');
+                setTimeout(() => toast.remove(), 300);
+            }, 3400);
+        }
+
+        function showConfirmModal(title, message, onConfirm) {
+            const modal = document.getElementById('confirm-modal');
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+
+            const okBtn = document.getElementById('confirm-ok-btn');
+            const cancelBtn = document.getElementById('confirm-cancel-btn');
+
+            const close = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                okBtn.onclick = null;
+                cancelBtn.onclick = null;
+            };
+
+            okBtn.onclick = () => {
+                close();
+                if (typeof onConfirm === 'function') onConfirm();
+            };
+            cancelBtn.onclick = close;
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+    </script>
+</body>
+</html>
