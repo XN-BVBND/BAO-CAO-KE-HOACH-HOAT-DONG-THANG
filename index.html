@@ -333,6 +333,7 @@
             <p>Hỗ trợ xuất định dạng bảng chuẩn <strong>Microsoft Excel (.xlsx / .xls)</strong> đa Sheet.</p>
         </div>
     </footer>
+    </div><!-- /#app-shell -->
 
     <!-- Firebase SDK (compat API để tích hợp trực tiếp với HTML hiện tại) -->
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -471,6 +472,8 @@
         window.addEventListener('DOMContentLoaded', () => {
             loadFromStorage(); // cache cục bộ để hỗ trợ khôi phục giao diện
             bindMetaEvents();
+            bindEditorEvents();
+            bindLifecycleEvents();
             updateMonthDisplays();
             renderLabCards();
             updateAllBadges();
@@ -518,51 +521,59 @@
             });
         }
 
+        const META_FIELDS = [
+            { id: 'meta-hospitalName', key: 'hospitalName' },
+            { id: 'meta-deptName', key: 'deptName' },
+            { id: 'meta-compilerName', key: 'compilerName' },
+            { id: 'meta-place', key: 'place' }
+        ];
+        let monthChangeTimer = null;
+
         function bindMetaEvents() {
-            const monthEl = document.getElementById('meta-reportMonth');
-            const hospitalEl = document.getElementById('meta-hospitalName');
-            const deptEl = document.getElementById('meta-deptName');
-            const compilerEl = document.getElementById('meta-compilerName');
-
-            monthEl.value = appState.meta.reportMonth;
-            hospitalEl.value = appState.meta.hospitalName;
-            deptEl.value = appState.meta.deptName;
-            compilerEl.value = appState.meta.compilerName;
             if (appState.meta.place == null) appState.meta.place = 'TP. Hồ Chí Minh';
-            document.getElementById('meta-place').value = appState.meta.place;
-            document.getElementById('meta-place').addEventListener('input', (e) => {
-                appState.meta.place = e.target.value;
-                saveToStorage();
+            const monthEl = document.getElementById('meta-reportMonth');
+            monthEl.value = appState.meta.reportMonth;
+
+            META_FIELDS.forEach(f => {
+                const el = document.getElementById(f.id);
+                el.dataset.path = 'meta.' + f.key;
+                el.value = appState.meta[f.key] || '';
+                el.addEventListener('input', () => {
+                    onLocalEdit(el.dataset.path, el.value);
+                    if (currentTab === 'PREVIEW') renderExcelPreviewTable();
+                });
+                el.addEventListener('blur', () => applyDeferredField(el.dataset.path));
             });
 
+            // Ô chọn tháng phát sự kiện "change" ở từng lần gõ số năm -> chờ người dùng gõ xong
             monthEl.addEventListener('change', (e) => {
-                appState.meta.reportMonth = e.target.value;
-                updateMonthDisplays();
-                if (currentTab === 'PREVIEW') renderExcelPreviewTable();
-                if (window.reportCloudReady && window.firebaseAuthUser) {
-                    loadCloudReportForCurrentMonth();
-                } else {
-                    saveToStorage();
-                }
+                const value = e.target.value;
+                clearTimeout(monthChangeTimer);
+                if (!/^\d{4}-\d{2}$/.test(value) || parseInt(value, 10) < 2000) return;
+                monthChangeTimer = setTimeout(() => changeReportMonth(value), 400);
             });
+        }
 
-            hospitalEl.addEventListener('input', (e) => {
-                appState.meta.hospitalName = e.target.value;
-                saveToStorage();
-                if (currentTab === 'PREVIEW') renderExcelPreviewTable();
-            });
+        function changeReportMonth(newMonth) {
+            if (newMonth === appState.meta.reportMonth) return;
+            flushPendingNow(); // đẩy phần còn chờ lên đúng tài liệu của THÁNG CŨ trước khi đổi
+            deferredRemote.clear();
+            appState.meta.reportMonth = newMonth;
+            appState.labs = createEmptyLabs();
+            writeLocalCache();
+            updateMonthDisplays();
+            refreshCurrentView();
+            updateAllBadges();
+            loadCloudReportForCurrentMonth();
+        }
 
-            deptEl.addEventListener('input', (e) => {
-                appState.meta.deptName = e.target.value;
-                saveToStorage();
-                if (currentTab === 'PREVIEW') renderExcelPreviewTable();
-            });
+        function createEmptyLabs() {
+            return { SH_HH_MD: createEmptyLabData(), VKS: createEmptyLabData(), SHPT: createEmptyLabData() };
+        }
 
-            compilerEl.addEventListener('input', (e) => {
-                appState.meta.compilerName = e.target.value;
-                saveToStorage();
-                if (currentTab === 'PREVIEW') renderExcelPreviewTable();
-            });
+        function refreshCurrentView() {
+            if (currentTab === 'PREVIEW') renderExcelPreviewTable();
+            else renderLabCards();
         }
 
         // =========================================================================
@@ -594,55 +605,189 @@
             }
         }
 
-        // Nhãn trạng thái đồng bộ đã được gỡ khỏi giao diện; giữ hàm này để mã đồng bộ không báo lỗi
+        // =========================================================================
+        // 3B. BỘ ĐỒNG BỘ THEO TỪNG Ô (FIELD-LEVEL SYNC)
+        //  - Gõ phím chỉ cập nhật đúng ô đó, KHÔNG vẽ lại toàn bộ thẻ -> không mất con trỏ.
+        //  - Chỉ gửi lên Firestore các ô đã thay đổi (set + merge), nhiều người nhập
+        //    các ô khác nhau cùng lúc không ghi đè lên nhau.
+        //  - Dữ liệu từ đám mây không bao giờ ghi đè ô đang được nhập / chưa lưu xong.
+        // =========================================================================
         function getSaveStatusEl() {
             return document.getElementById('save-status') || { innerHTML: '' };
         }
+        function setSyncStatus(html) { getSaveStatusEl().innerHTML = html; }
 
-        let cloudSaveTimer = null;
         let cloudUnsubscribe = null;
-        let applyingCloudData = false;
-        let lastCloudStateJson = '';
+        let flushTimer = null;
+        let localSaveTimer = null;
+        let retryTimer = null;
+        let syncErrorShown = false;
+        let pendingMonth = null;
+        const pendingWrites = new Map();   // path -> giá trị chờ gửi
+        const inflightWrites = new Map();  // path -> giá trị đang gửi
+        const deferredRemote = new Map();  // path -> giá trị từ đám mây chờ áp dụng khi rời ô
+        const FLUSH_DELAY_MS = 800;
 
-        function saveToStorage() {
-            try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
-                const statusEl = getSaveStatusEl();
-                if (!window.firebaseAuthUser || !window.reportCloudReady) {
-                    statusEl.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> Chờ đồng bộ đám mây';
-                    return;
-                }
-                if (applyingCloudData) return;
-                statusEl.innerHTML = '<i class="fa-solid fa-arrows-rotate"></i> Đang chờ đồng bộ...';
-                clearTimeout(cloudSaveTimer);
-                cloudSaveTimer = setTimeout(saveCurrentReportToCloud, 900);
-            } catch (err) {
-                showToast('Không thể lưu dữ liệu vào bộ nhớ trình duyệt!', 'error');
+        function getByPath(obj, path) {
+            return path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
+        }
+        function setByPath(obj, path, val) {
+            const ks = path.split('.');
+            let o = obj;
+            for (let i = 0; i < ks.length - 1; i++) {
+                if (o[ks[i]] == null || typeof o[ks[i]] !== 'object') o[ks[i]] = {};
+                o = o[ks[i]];
             }
+            o[ks[ks.length - 1]] = val;
+        }
+        function allSyncedPaths() {
+            const paths = META_FIELDS.map(f => 'meta.' + f.key);
+            Object.keys(LABS).forEach(lab => CATEGORIES.forEach(cat => {
+                paths.push(`labs.${lab}.${cat.key}.actual`, `labs.${lab}.${cat.key}.plan`);
+            }));
+            return paths;
+        }
+        function findFieldEl(path) {
+            return document.querySelector(`[data-path="${path}"]`);
+        }
+        function isFieldFocused(path) {
+            const a = document.activeElement;
+            return !!(a && a.dataset && a.dataset.path === path);
+        }
+        function updateDomField(path, val) {
+            const el = findFieldEl(path);
+            if (el && el.value !== val) el.value = val;
         }
 
-        async function saveCurrentReportToCloud() {
-            if (!window.firebaseAuthUser || !window.reportCloudReady || applyingCloudData) return;
-            const reportMonth = appState.meta.reportMonth;
-            const stateToSave = JSON.parse(JSON.stringify(appState));
-            const stateJson = JSON.stringify(stateToSave);
-            if (stateJson === lastCloudStateJson) return;
-            try {
-                await window.firebaseDb.collection('monthlyReports').doc(reportMonth).set({
-                    reportMonth, state: stateToSave,
-                    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-                    updatedBy: window.firebaseAuthUser.uid,
-                    updatedByEmail: window.firebaseAuthUser.email || ''
-                }, { merge: true });
-                lastCloudStateJson = stateJson;
-                getSaveStatusEl().innerHTML =
-                    '<i class="fa-solid fa-cloud-check"></i> Đã đồng bộ đám mây';
-            } catch (err) {
+        // Lưu cache trình duyệt (gom lại, không ghi mỗi phím gõ)
+        function saveToStorage() {
+            clearTimeout(localSaveTimer);
+            localSaveTimer = setTimeout(writeLocalCache, 300);
+        }
+        function writeLocalCache() {
+            clearTimeout(localSaveTimer);
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); }
+            catch (err) { console.warn('Không ghi được localStorage:', err); }
+        }
+
+        // Người dùng sửa 1 ô
+        function onLocalEdit(path, value) {
+            if (pendingWrites.size && pendingMonth !== appState.meta.reportMonth) flushPendingNow();
+            setByPath(appState, path, value);
+            pendingWrites.set(path, value);
+            pendingMonth = appState.meta.reportMonth;
+            deferredRemote.delete(path);
+            saveToStorage();
+            setSyncStatus('<i class="fa-solid fa-arrows-rotate"></i> Đang chờ đồng bộ...');
+            clearTimeout(flushTimer);
+            flushTimer = setTimeout(flushPendingNow, FLUSH_DELAY_MS);
+        }
+
+        // Ghi giá trị bằng chương trình (nút thao tác nhanh, dữ liệu mẫu, xóa...)
+        function setFieldValue(path, value) {
+            onLocalEdit(path, value);
+            updateDomField(path, value);
+        }
+
+        function flushPendingNow() {
+            clearTimeout(flushTimer);
+            flushTimer = null;
+            if (!pendingWrites.size) return Promise.resolve();
+            if (!window.firebaseAuthUser || !window.reportCloudReady || !window.firebaseDb) return Promise.resolve();
+
+            const month = pendingMonth;
+            const entries = Array.from(pendingWrites.entries());
+            pendingWrites.clear();
+
+            const statePatch = { meta: { reportMonth: month } };
+            entries.forEach(([p, v]) => { setByPath(statePatch, p, v); inflightWrites.set(p, v); });
+
+            return window.firebaseDb.collection('monthlyReports').doc(month).set({
+                reportMonth: month,
+                state: statePatch,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+                updatedBy: window.firebaseAuthUser.uid,
+                updatedByEmail: window.firebaseAuthUser.email || ''
+            }, { merge: true }).then(() => {
+                entries.forEach(([p, v]) => { if (inflightWrites.get(p) === v) inflightWrites.delete(p); });
+                syncErrorShown = false;
+                if (!pendingWrites.size) setSyncStatus('<i class="fa-solid fa-cloud"></i> Đã đồng bộ đám mây');
+            }).catch(err => {
                 console.error('Firestore save error:', err);
-                getSaveStatusEl().innerHTML =
-                    '<i class="fa-solid fa-triangle-exclamation"></i> Lỗi đồng bộ';
-                showToast('Không thể đồng bộ dữ liệu. Kiểm tra kết nối hoặc quyền Firestore.', 'error');
-            }
+                const canRequeue = !pendingWrites.size || pendingMonth === month;
+                entries.forEach(([p, v]) => {
+                    if (inflightWrites.get(p) === v) inflightWrites.delete(p);
+                    if (canRequeue && !pendingWrites.has(p)) pendingWrites.set(p, v);
+                });
+                if (canRequeue && pendingWrites.size) {
+                    pendingMonth = month;
+                    clearTimeout(retryTimer);
+                    retryTimer = setTimeout(flushPendingNow, 5000); // tự thử lại
+                }
+                setSyncStatus('<i class="fa-solid fa-triangle-exclamation"></i> Lỗi đồng bộ');
+                if (!syncErrorShown) {
+                    syncErrorShown = true;
+                    showToast('Chưa đồng bộ được dữ liệu, hệ thống sẽ tự thử lại. Kiểm tra kết nối hoặc quyền Firestore.', 'error');
+                }
+            });
+        }
+
+        // Áp dữ liệu từ đám mây vào từng ô, bỏ qua ô đang nhập / đang chờ gửi
+        function applyRemoteState(cloud) {
+            let changed = false;
+            allSyncedPaths().forEach(path => {
+                const remote = getByPath(cloud, path);
+                if (remote === undefined || remote === null) return;
+                const val = String(remote);
+                if (pendingWrites.has(path) || inflightWrites.has(path)) return;
+                if (isFieldFocused(path)) {
+                    if (val !== getByPath(appState, path)) deferredRemote.set(path, val);
+                    else deferredRemote.delete(path);
+                    return;
+                }
+                if (val === getByPath(appState, path)) return;
+                setByPath(appState, path, val);
+                updateDomField(path, val);
+                changed = true;
+            });
+            if (changed) afterRemoteChange();
+        }
+
+        function applyDeferredField(path) {
+            if (!path || !deferredRemote.has(path)) return;
+            const val = deferredRemote.get(path);
+            deferredRemote.delete(path);
+            if (pendingWrites.has(path) || inflightWrites.has(path)) return;
+            if (val === getByPath(appState, path)) return;
+            setByPath(appState, path, val);
+            updateDomField(path, val);
+            afterRemoteChange();
+        }
+
+        function afterRemoteChange() {
+            saveToStorage();
+            updateAllBadges();
+            refreshStatusPills();
+            if (currentTab === 'PREVIEW') renderExcelPreviewTable();
+        }
+
+        function bindLifecycleEvents() {
+            // Đóng tab / tải lại trang khi còn dữ liệu chưa gửi -> cố gửi và cảnh báo
+            window.addEventListener('beforeunload', (e) => {
+                writeLocalCache();
+                if (pendingWrites.size || inflightWrites.size) {
+                    flushPendingNow();
+                    e.preventDefault();
+                    e.returnValue = '';
+                }
+            });
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'hidden') {
+                    writeLocalCache();
+                    flushPendingNow();
+                }
+            });
+            window.addEventListener('online', () => flushPendingNow());
         }
 
         function initializeFirebaseServices() {
@@ -650,7 +795,6 @@
             const configReady = config && config.apiKey && config.apiKey !== 'YOUR_API_KEY'
                 && config.projectId && config.projectId !== 'YOUR_PROJECT_ID';
             if (!configReady || typeof firebase === 'undefined') {
-                
                 document.getElementById('login-error').textContent =
                     'Không thể kết nối hệ thống. Vui lòng tải lại trang hoặc liên hệ quản trị viên.';
                 document.getElementById('login-error').classList.remove('hidden');
@@ -674,7 +818,6 @@
                         await window.firebaseAuth.signInWithPopup(provider);
                     } catch (err) {
                         if (err.code === 'auth/popup-blocked') {
-                            // Trình duyệt chặn cửa sổ bật lên: chuyển sang cách chuyển trang
                             try {
                                 await window.firebaseAuth.signInWithRedirect(new firebase.auth.GoogleAuthProvider());
                                 return;
@@ -690,7 +833,7 @@
                     }
                 });
 
-                window.firebaseAuth.onAuthStateChanged(async (user) => {
+                window.firebaseAuth.onAuthStateChanged((user) => {
                     window.firebaseAuthUser = user || null;
                     const loginScreen = document.getElementById('login-screen');
                     const appShell = document.getElementById('app-shell');
@@ -705,7 +848,8 @@
                     loginScreen.classList.add('hidden');
                     appShell.classList.remove('hidden');
                     window.reportCloudReady = true;
-                    await loadCloudReportForCurrentMonth();
+                    loadCloudReportForCurrentMonth();
+                    if (pendingWrites.size) flushPendingNow();
                 });
             } catch (err) {
                 console.error('Firebase initialization error:', err);
@@ -732,64 +876,30 @@
             return messages[code] || ('Đăng nhập thất bại: ' + code);
         }
 
-        async function loadCloudReportForCurrentMonth() {
+        function loadCloudReportForCurrentMonth() {
             if (!window.firebaseAuthUser || !window.reportCloudReady) return;
             if (cloudUnsubscribe) cloudUnsubscribe();
-            const reportMonth = appState.meta.reportMonth;
-            const statusEl = getSaveStatusEl();
-            statusEl.innerHTML = '<i class="fa-solid fa-cloud-arrow-down"></i> Đang tải dữ liệu...';
-            const reportRef = window.firebaseDb.collection('monthlyReports').doc(reportMonth);
-            cloudUnsubscribe = reportRef.onSnapshot((snapshot) => {
-                if (snapshot.exists && snapshot.data().state) {
-                    const cloudState = snapshot.data().state;
-                    const cloudJson = JSON.stringify(cloudState);
-                    if (cloudJson !== JSON.stringify(appState)) {
-                        applyingCloudData = true;
-                        appState = cloudState;
-                        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
-                        bindMetaValuesFromState();
-                        updateMonthDisplays();
-                        if (currentTab === 'PREVIEW') renderExcelPreviewTable();
-                        else renderLabCards();
-                        updateAllBadges();
-                        applyingCloudData = false;
-                    }
-                    lastCloudStateJson = JSON.stringify(appState);
-                    statusEl.innerHTML = '<i class="fa-solid fa-cloud-check"></i> Đã đồng bộ đám mây';
-                } else {
-                    appState.labs = {
-                        SH_HH_MD: createEmptyLabData(),
-                        VKS: createEmptyLabData(),
-                        SHPT: createEmptyLabData()
-                    };
-                    applyingCloudData = true;
-                    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
-                    bindMetaValuesFromState();
-                    updateMonthDisplays();
-                    if (currentTab === 'PREVIEW') renderExcelPreviewTable();
-                    else renderLabCards();
-                    updateAllBadges();
-                    applyingCloudData = false;
-                    lastCloudStateJson = '';
-                    statusEl.innerHTML = '<i class="fa-solid fa-cloud-check"></i> Tháng mới - chưa có dữ liệu';
+            cloudUnsubscribe = null;
+            const month = appState.meta.reportMonth;
+            setSyncStatus('<i class="fa-solid fa-cloud-arrow-down"></i> Đang tải dữ liệu...');
+            cloudUnsubscribe = window.firebaseDb.collection('monthlyReports').doc(month).onSnapshot((snapshot) => {
+                if (appState.meta.reportMonth !== month) return; // phản hồi muộn của tháng cũ
+                const data = snapshot.exists ? snapshot.data() : null;
+                const cloudState = (data && data.state) ? data.state : { labs: createEmptyLabs() };
+                applyRemoteState(cloudState);
+                if (!pendingWrites.size && !inflightWrites.size) {
+                    setSyncStatus(data ? '<i class="fa-solid fa-cloud"></i> Đã đồng bộ đám mây'
+                                       : '<i class="fa-solid fa-cloud"></i> Tháng mới - chưa có dữ liệu');
                 }
             }, (err) => {
                 console.error('Firestore listener error:', err);
-                statusEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Không đọc được dữ liệu';
+                setSyncStatus('<i class="fa-solid fa-triangle-exclamation"></i> Không đọc được dữ liệu');
                 showToast('Không đọc được báo cáo trên Firestore. Kiểm tra Firestore Rules.', 'error');
             });
         }
 
-        function bindMetaValuesFromState() {
-            document.getElementById('meta-reportMonth').value = appState.meta.reportMonth || '';
-            document.getElementById('meta-hospitalName').value = appState.meta.hospitalName || '';
-            document.getElementById('meta-deptName').value = appState.meta.deptName || '';
-            document.getElementById('meta-compilerName').value = appState.meta.compilerName || '';
-            if (appState.meta.place == null) appState.meta.place = 'TP. Hồ Chí Minh';
-            document.getElementById('meta-place').value = appState.meta.place;
-        }
-
         async function signOutUser() {
+            await flushPendingNow();
             if (window.firebaseAuth) {
                 try { await window.firebaseAuth.signOut(); }
                 catch (err) { showToast('Không thể đăng xuất: ' + err.message, 'error'); }
@@ -860,6 +970,46 @@
             }
         }
 
+        // Gắn sự kiện 1 lần cho vùng nhập liệu (event delegation) - không gắn lại mỗi lần render
+        function bindEditorEvents() {
+            const container = document.getElementById('seven-cards-container');
+            container.addEventListener('input', (e) => {
+                const t = e.target;
+                if (!t.dataset || !t.dataset.path) return;
+                onLocalEdit(t.dataset.path, t.value);
+                updateAllBadges();
+                updatePill(t.dataset.cat);
+            });
+            container.addEventListener('focusout', (e) => {
+                if (e.target.dataset && e.target.dataset.path) applyDeferredField(e.target.dataset.path);
+            });
+        }
+
+        function isCategoryDone(labKey, catKey) {
+            const d = appState.labs[labKey][catKey];
+            return (d.actual && d.actual.trim() !== '') || (d.plan && d.plan.trim() !== '');
+        }
+
+        function updatePill(catKey) {
+            if (!catKey || !LABS[currentTab]) return;
+            const done = isCategoryDone(currentTab, catKey);
+            const pill = document.getElementById(`status-pill-${catKey}`);
+            if (pill) {
+                pill.textContent = done ? 'Đã nhập' : 'Chưa nhập';
+                pill.className = `text-[11px] px-2 py-0.5 rounded-full font-semibold ${done ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`;
+            }
+            const card = document.getElementById(`card-${catKey}`);
+            if (card) {
+                card.classList.toggle('border-emeraldmed-300', done);
+                card.classList.toggle('border-slate-200', !done);
+            }
+        }
+
+        function refreshStatusPills() {
+            if (!LABS[currentTab]) return;
+            CATEGORIES.forEach(cat => updatePill(cat.key));
+        }
+
         function renderLabCards() {
             const labConfig = LABS[currentTab];
             if (!labConfig) return;
@@ -869,17 +1019,15 @@
 
             const labels = getMonthLabels(appState.meta.reportMonth);
             const container = document.getElementById('seven-cards-container');
-            container.innerHTML = '';
+            let html = '';
 
             CATEGORIES.forEach(cat => {
                 const data = appState.labs[currentTab][cat.key];
-                const isDone = (data.actual && data.actual.trim() !== '') || (data.plan && data.plan.trim() !== '');
+                const isDone = isCategoryDone(currentTab, cat.key);
+                const basePath = `labs.${currentTab}.${cat.key}`;
 
-                const card = document.createElement('div');
-                card.className = `bg-white rounded-xl shadow-xs border transition overflow-hidden ${isDone ? 'border-emeraldmed-300' : 'border-slate-200 hover:border-medblue-300'}`;
-
-                card.innerHTML = `
-                    <!-- Header thẻ chuyên mục -->
+                html += `
+                <div id="card-${cat.key}" class="bg-white rounded-xl shadow-xs border transition-colors overflow-hidden hover:border-medblue-300 ${isDone ? 'border-emeraldmed-300' : 'border-slate-200'}">
                     <div class="bg-slate-50/90 px-4 sm:px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5">
                             <span class="w-7 h-7 rounded-lg bg-medblue-800 text-white font-bold text-sm flex items-center justify-center shadow-2xs">${cat.num}</span>
@@ -887,12 +1035,8 @@
                                 <i class="fa-solid ${cat.icon} text-medblue-600"></i>
                                 <span>${cat.title}</span>
                             </h3>
-                            <span id="status-pill-${cat.key}" class="text-[11px] px-2 py-0.5 rounded-full font-semibold ${isDone ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">
-                                ${isDone ? 'Đã nhập' : 'Chưa nhập'}
-                            </span>
+                            <span id="status-pill-${cat.key}" class="text-[11px] px-2 py-0.5 rounded-full font-semibold ${isDone ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">${isDone ? 'Đã nhập' : 'Chưa nhập'}</span>
                         </div>
-
-                        <!-- Các nút thao tác nhanh trên từng thẻ -->
                         <div class="flex items-center gap-1.5">
                             <button type="button" onclick="setNoIssueForCategory('${cat.key}')" class="px-2.5 py-1 rounded-md text-xs font-medium bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 transition flex items-center gap-1" title="Điền 'Không phát sinh' cho cả 2 cột">
                                 <i class="fa-solid fa-ban text-slate-400"></i> Không phát sinh
@@ -902,102 +1046,65 @@
                             </button>
                         </div>
                     </div>
-
-                    <!-- Thân thẻ: 2 cột song song (Trái: Thực hiện trong tháng | Phải: Kế hoạch tháng tiếp theo) -->
                     <div class="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-2 gap-4">
-                        <!-- Cột trái: Kết quả hoạt động trong tháng -->
                         <div class="flex flex-col">
-                            <label class="flex items-center justify-between text-xs font-bold text-medblue-800 uppercase mb-1.5">
+                            <label for="input-${cat.key}-actual" class="flex items-center justify-between text-xs font-bold text-medblue-800 uppercase mb-1.5">
                                 <span><i class="fa-solid fa-clipboard-check mr-1.5 text-medblue-600"></i>(A) Kết quả thực hiện (<span class="card-actual-month-label">${labels.currentLabel}</span>)</span>
                             </label>
-                            <textarea
-                                id="input-${cat.key}-actual"
-                                rows="4"
-                                placeholder="${cat.actualPlaceholder}"
-                                class="w-full flex-grow p-3 text-sm text-slate-800 bg-blue-50/20 border border-slate-300 rounded-lg focus:bg-white focus:ring-2 focus:ring-medblue-600 focus:border-medblue-600 outline-none transition leading-relaxed"
+                            <textarea id="input-${cat.key}-actual" data-path="${basePath}.actual" data-cat="${cat.key}" rows="5" spellcheck="false" autocomplete="off"
+                                placeholder="${escapeHtml(cat.actualPlaceholder)}"
+                                class="w-full flex-grow p-3 text-sm text-slate-800 bg-blue-50/20 border border-slate-300 rounded-lg focus:bg-white focus:ring-2 focus:ring-medblue-600 focus:border-medblue-600 outline-none transition-colors leading-relaxed resize-y min-h-[120px]"
                             >${escapeHtml(data.actual)}</textarea>
                         </div>
-
-                        <!-- Cột phải: Kế hoạch tháng tiếp theo -->
                         <div class="flex flex-col">
-                            <label class="flex items-center justify-between text-xs font-bold text-emeraldmed-700 uppercase mb-1.5">
+                            <label for="input-${cat.key}-plan" class="flex items-center justify-between text-xs font-bold text-emeraldmed-700 uppercase mb-1.5">
                                 <span><i class="fa-solid fa-calendar-plus mr-1.5 text-emeraldmed-600"></i>(B) Kế hoạch thực hiện (<span class="card-plan-month-label">${labels.nextLabel}</span>)</span>
                             </label>
-                            <textarea
-                                id="input-${cat.key}-plan"
-                                rows="4"
-                                placeholder="${cat.planPlaceholder}"
-                                class="w-full flex-grow p-3 text-sm text-slate-800 bg-emerald-50/20 border border-slate-300 rounded-lg focus:bg-white focus:ring-2 focus:ring-emeraldmed-600 focus:border-emeraldmed-600 outline-none transition leading-relaxed"
+                            <textarea id="input-${cat.key}-plan" data-path="${basePath}.plan" data-cat="${cat.key}" rows="5" spellcheck="false" autocomplete="off"
+                                placeholder="${escapeHtml(cat.planPlaceholder)}"
+                                class="w-full flex-grow p-3 text-sm text-slate-800 bg-emerald-50/20 border border-slate-300 rounded-lg focus:bg-white focus:ring-2 focus:ring-emeraldmed-600 focus:border-emeraldmed-600 outline-none transition-colors leading-relaxed resize-y min-h-[120px]"
                             >${escapeHtml(data.plan)}</textarea>
                         </div>
                     </div>
-                `;
-
-                container.appendChild(card);
-
-                // Gắn sự kiện nhập liệu real-time
-                const actualTextarea = document.getElementById(`input-${cat.key}-actual`);
-                const planTextarea = document.getElementById(`input-${cat.key}-plan`);
-
-                const handleFieldChange = () => {
-                    appState.labs[currentTab][cat.key].actual = actualTextarea.value;
-                    appState.labs[currentTab][cat.key].plan = planTextarea.value;
-                    saveToStorage();
-                    updateAllBadges();
-
-                    const done = (actualTextarea.value.trim() !== '') || (planTextarea.value.trim() !== '');
-                    const pill = document.getElementById(`status-pill-${cat.key}`);
-                    if (pill) {
-                        pill.textContent = done ? 'Đã nhập' : 'Chưa nhập';
-                        pill.className = `text-[11px] px-2 py-0.5 rounded-full font-semibold ${done ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`;
-                    }
-                };
-
-                actualTextarea.addEventListener('input', handleFieldChange);
-                planTextarea.addEventListener('input', handleFieldChange);
+                </div>`;
             });
+
+            container.innerHTML = html;
         }
 
         // Các hàm tiện ích thao tác nhanh trên từng thẻ
         function setNoIssueForCategory(catKey) {
-            const actualEl = document.getElementById(`input-${catKey}-actual`);
-            const planEl = document.getElementById(`input-${catKey}-plan`);
-            if (actualEl && !actualEl.value.trim()) actualEl.value = '- Không phát sinh.';
-            if (planEl && !planEl.value.trim()) planEl.value = '- Duy trì hoạt động thường quy, không phát sinh mới.';
-            actualEl.dispatchEvent(new Event('input'));
+            const base = `labs.${currentTab}.${catKey}`;
+            const item = appState.labs[currentTab][catKey];
+            if (!item.actual.trim()) setFieldValue(base + '.actual', '- Không phát sinh.');
+            if (!item.plan.trim()) setFieldValue(base + '.plan', '- Duy trì hoạt động thường quy, không phát sinh mới.');
+            updateAllBadges();
+            updatePill(catKey);
             showToast('Đã điền nhanh "Không phát sinh" cho mục này.', 'info');
         }
 
         function copyActualToPlan(catKey) {
-            const actualEl = document.getElementById(`input-${catKey}-actual`);
-            const planEl = document.getElementById(`input-${catKey}-plan`);
-            if (actualEl && planEl) {
-                if (!actualEl.value.trim()) {
-                    showToast('Cột Thực hiện đang trống, chưa có nội dung để chép!', 'error');
-                    return;
-                }
-                planEl.value = actualEl.value;
-                planEl.dispatchEvent(new Event('input'));
-                showToast('Đã sao chép nội dung sang cột Kế hoạch.', 'success');
+            const item = appState.labs[currentTab][catKey];
+            if (!item.actual.trim()) {
+                showToast('Cột Thực hiện đang trống, chưa có nội dung để chép!', 'error');
+                return;
             }
+            setFieldValue(`labs.${currentTab}.${catKey}.plan`, item.actual);
+            updateAllBadges();
+            updatePill(catKey);
+            showToast('Đã sao chép nội dung sang cột Kế hoạch.', 'success');
         }
 
         function markAllNoIssuesForCurrentLab() {
             let updated = 0;
             CATEGORIES.forEach(cat => {
+                const base = `labs.${currentTab}.${cat.key}`;
                 const item = appState.labs[currentTab][cat.key];
-                if (!item.actual.trim()) {
-                    item.actual = '- Không phát sinh.';
-                    updated++;
-                }
-                if (!item.plan.trim()) {
-                    item.plan = '- Duy trì hoạt động thường quy.';
-                    updated++;
-                }
+                if (!item.actual.trim()) { setFieldValue(base + '.actual', '- Không phát sinh.'); updated++; }
+                if (!item.plan.trim()) { setFieldValue(base + '.plan', '- Duy trì hoạt động thường quy.'); updated++; }
             });
-            saveToStorage();
-            renderLabCards();
             updateAllBadges();
+            refreshStatusPills();
             showToast(`Đã điền "Không phát sinh" vào ${updated} ô còn trống của ${LABS[currentTab].shortName}.`, 'success');
         }
 
@@ -1050,8 +1157,37 @@
         // =========================================================================
         // 6. DỮ LIỆU MẪU THỰC TẾ NGÀNH XÉT NGHIỆM & XÓA DỮ LIỆU
         // =========================================================================
+        function hasAnyLabData() {
+            return Object.keys(LABS).some(lab => CATEGORIES.some(cat => isCategoryDone(lab, cat.key)));
+        }
+
+        function applyLabsValues(labsObj) {
+            Object.keys(LABS).forEach(lab => CATEGORIES.forEach(cat => {
+                ['actual', 'plan'].forEach(field => {
+                    const v = (labsObj[lab] && labsObj[lab][cat.key] && labsObj[lab][cat.key][field]) || '';
+                    if (getByPath(appState, `labs.${lab}.${cat.key}.${field}`) !== v) {
+                        setFieldValue(`labs.${lab}.${cat.key}.${field}`, v);
+                    }
+                });
+            }));
+            updateAllBadges();
+            refreshStatusPills();
+            if (currentTab === 'PREVIEW') renderExcelPreviewTable();
+        }
+
+        // Dữ liệu được dùng chung trên đám mây -> hỏi trước khi ghi đè dữ liệu đã nhập
         function fillSampleData() {
-            appState.labs = {
+            if (hasAnyLabData()) {
+                showConfirmModal('Ghi đè bằng dữ liệu mẫu?',
+                    'Tháng này đã có dữ liệu. Nạp dữ liệu mẫu sẽ GHI ĐÈ nội dung hiện có của cả 3 Lab (dữ liệu dùng chung cho mọi người). Bạn có chắc chắn?',
+                    applySampleData);
+                return;
+            }
+            applySampleData();
+        }
+
+        function applySampleData() {
+            const sample = {
                 SH_HH_MD: {
                     equipment: {
                         actual: '- Hệ thống sinh hóa miễn dịch Cobas 8000 (02 module) và máy huyết học Sysmex XN-1000 vận hành ổn định 24/7.\n- Đã hoàn thành bảo dưỡng định kỳ tháng và hiệu chuẩn (Calibration) toàn bộ thông số.',
@@ -1144,13 +1280,7 @@
                 }
             };
 
-            saveToStorage();
-            updateAllBadges();
-            if (currentTab === 'PREVIEW') {
-                renderExcelPreviewTable();
-            } else {
-                renderLabCards();
-            }
+            applyLabsValues(sample);
             showToast('Đã nạp dữ liệu mẫu đầy đủ cho cả 3 Lab (7 hạng mục)!', 'success');
         }
 
@@ -1159,18 +1289,7 @@
                 'Xóa toàn bộ dữ liệu báo cáo?',
                 'Tất cả nội dung Thực hiện trong tháng và Kế hoạch tháng tiếp theo của cả 3 Lab sẽ bị xóa trắng. Bạn có chắc chắn muốn tiếp tục?',
                 () => {
-                    appState.labs = {
-                        SH_HH_MD: createEmptyLabData(),
-                        VKS: createEmptyLabData(),
-                        SHPT: createEmptyLabData()
-                    };
-                    saveToStorage();
-                    updateAllBadges();
-                    if (currentTab === 'PREVIEW') {
-                        renderExcelPreviewTable();
-                    } else {
-                        renderLabCards();
-                    }
+                    applyLabsValues(createEmptyLabs());
                     showToast('Đã xóa sạch toàn bộ dữ liệu các Lab.', 'info');
                 }
             );
@@ -1677,7 +1796,6 @@ ${headerDiv(2)}
                         </tr>
                         ${rowsHtml}
                     </table>
-                    </div><!-- /#app-shell -->
 </body>
                 </html>
             `;
