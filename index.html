@@ -134,7 +134,7 @@
                 </div>
                 <div>
                     <h1 class="text-base sm:text-lg md:text-xl font-bold tracking-tight">BÁO CÁO HOẠT ĐỘNG THÁNG & KẾ HOẠCH - KHOA XÉT NGHIỆM</h1>
-                    <p class="text-xs text-blue-100">Thu thập dữ liệu 3 phòng xét nghiệm (7 chuyên mục) • Xuất Excel đa Sheet • Xuất Word (Báo cáo + Kế hoạch)</p>
+                    <p class="text-xs text-blue-100">Thu thập dữ liệu 3 phòng xét nghiệm (6 nhóm chỉ tiêu) • Xuất Excel đa Sheet • Xuất Word (Báo cáo + Kế hoạch)</p>
                 </div>
             </div>
 
@@ -211,21 +211,21 @@
                 <button onclick="switchTab('SH_HH_MD')" id="tab-SH_HH_MD" class="nav-tab flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 bg-medblue-800 text-white shadow-xs">
                     <i class="fa-solid fa-flask-vial"></i>
                     <span>1. Lab SH-HH-MD</span>
-                    <span id="badge-SH_HH_MD" class="text-xs px-2 py-0.5 rounded-full bg-white/20 text-white font-bold">0/7</span>
+                    <span id="badge-SH_HH_MD" class="text-xs px-2 py-0.5 rounded-full bg-white/20 text-white font-bold">0/14</span>
                 </button>
 
                 <!-- Tab 2: Lab VKS -->
                 <button onclick="switchTab('VKS')" id="tab-VKS" class="nav-tab flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 bg-slate-100 text-slate-700 hover:bg-slate-200">
                     <i class="fa-solid fa-bacterium"></i>
                     <span>2. Lab VKS</span>
-                    <span id="badge-VKS" class="text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold">0/7</span>
+                    <span id="badge-VKS" class="text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold">0/14</span>
                 </button>
 
                 <!-- Tab 3: Lab SHPT -->
                 <button onclick="switchTab('SHPT')" id="tab-SHPT" class="nav-tab flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 bg-slate-100 text-slate-700 hover:bg-slate-200">
                     <i class="fa-solid fa-dna"></i>
                     <span>3. Lab SHPT</span>
-                    <span id="badge-SHPT" class="text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold">0/7</span>
+                    <span id="badge-SHPT" class="text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold">0/14</span>
                 </button>
 
                 <!-- Tab 4: Xem trước Bảng tổng hợp Excel -->
@@ -248,7 +248,7 @@
                 <div>
                     <div class="flex items-center gap-2">
                         <span class="px-2 py-0.5 rounded-md text-xs font-bold bg-medblue-800 text-white uppercase">Phòng xét nghiệm</span>
-                        <span id="current-lab-progress-text" class="text-xs font-semibold text-emeraldmed-700">Tiến độ: 0/7 hạng mục</span>
+                        <span id="current-lab-progress-text" class="text-xs font-semibold text-emeraldmed-700">Tiến độ: 0/${CATEGORIES.length} chỉ tiêu</span>
                     </div>
                     <h2 id="current-lab-title" class="text-lg sm:text-xl font-bold text-medblue-900 mt-1">1. Phòng Xét nghiệm Sinh hóa - Huyết học - Miễn dịch (Lab SH-HH-MD)</h2>
                     <p id="current-lab-desc" class="text-xs sm:text-sm text-slate-600 mt-0.5">Nhập song song Kết quả thực hiện trong tháng (bên trái) và Kế hoạch tháng tiếp theo (bên phải) cho 7 nội dung dưới đây.</p>
@@ -383,63 +383,119 @@
         };
 
         const CATEGORIES = [
-            {
-                key: 'equipment',
-                num: 1,
-                title: 'Trang thiết bị',
-                icon: 'fa-microscope',
-                actualPlaceholder: '- Tình trạng vận hành các hệ thống máy phân tích trong tháng...\n- Công tác bảo trì, bảo dưỡng, hiệu chuẩn (Calibration)...\n- Sự cố hư hỏng thiết bị & tình trạng khắc phục...',
-                planPlaceholder: '- Kế hoạch bảo dưỡng định kỳ, kiểm định thiết bị tháng tới...\n- Dự trù vật tư thay thế, linh kiện tiêu hao...\n- Đề xuất mua sắm, bổ sung trang thiết bị mới...'
-            },
-            {
-                key: 'personnel',
-                num: 2,
-                title: 'Nhân sự',
-                icon: 'fa-user-doctor',
-                actualPlaceholder: '- Tổng số nhân sự hiện có (BS, ThS, CN, KTV)...\n- Tình hình biến động nhân sự (nghỉ phép, thai sản, tăng cường)...\n- Chấp hành quy chế chuyên môn, phân công vị trí việc làm...',
-                planPlaceholder: '- Kế hoạch bố trí, phân công nhân lực trực & làm việc tháng tới...\n- Đề xuất nhu cầu bổ sung hoặc luân chuyển nhân sự...\n- Phân công phụ trách các mảng chất lượng, an toàn sinh học...'
-            },
-            {
-                key: 'training',
-                num: 3,
-                title: 'Đào tạo',
-                icon: 'fa-graduation-cap',
-                actualPlaceholder: '- Các buổi sinh hoạt chuyên môn, đào tạo nội bộ tại Lab...\n- Cán bộ tham gia lớp đào tạo liên tục (CME), hội nghị, hội thảo...\n- Công tác hướng dẫn thực hành cho học viên/sinh viên...',
-                planPlaceholder: '- Kế hoạch sinh hoạt khoa học chuyên đề nội bộ tháng tới...\n- Danh sách nhân sự dự kiến cử đi học CME, tập huấn bên ngoài...\n- Kế hoạch đào tạo lại (re-training) cho nhân viên mới/cũ...'
-            },
-            {
-                key: 'incidents',
-                num: 4,
-                title: 'Báo cáo SKPH (Sự cố không phù hợp)',
-                icon: 'fa-triangle-exclamation',
-                actualPlaceholder: '- Tổng số SKPH ghi nhận trong tháng (trước, trong, sau XN)...\n- Kết quả nội kiểm (IQC) và ngoại kiểm (EQA) bất thường...\n- Hành động khắc phục, phòng ngừa (CAPA) đã thực hiện...',
-                planPlaceholder: '- Kế hoạch giám sát, theo dõi hiệu quả sau khắc phục SKPH...\n- Biện pháp giảm thiểu tỷ lệ mẫu huyết tán, sai thông tin mẫu...\n- Lịch tham gia chương trình ngoại kiểm (EQA) tháng tới...'
-            },
-            {
-                key: 'newTech',
-                num: 5,
-                title: 'Triển khai KT mới (Kỹ thuật mới)',
-                icon: 'fa-flask',
-                actualPlaceholder: '- Các kỹ thuật xét nghiệm mới đã triển khai trong tháng...\n- Tiến độ thẩm định phương pháp (Method Validation) & viết SOP...\n- Số lượng ca thực hiện & phản hồi từ bác sĩ lâm sàng...',
-                planPlaceholder: '- Danh mục kỹ thuật mới dự kiến triển khai trong tháng tới...\n- Kế hoạch chạy thử nghiệm hóa chất, xây dựng khoảng tham chiếu...\n- Tập huấn giới thiệu xét nghiệm mới cho các khoa lâm sàng...'
-            },
-            {
-                key: 'research',
-                num: 6,
-                title: 'SKCT và NCKH (Sáng kiến cải tiến và Nghiên cứu khoa học)',
-                icon: 'fa-lightbulb',
-                actualPlaceholder: '- Tiến độ áp dụng Sáng kiến cải tiến (SKCT) rút ngắn TAT, giảm sai sót...\n- Tiến độ thực hiện đề tài Nghiên cứu khoa học (NCKH) các cấp...\n- Bài báo khoa học đã đăng hoặc gửi đăng tạp chí...',
-                planPlaceholder: '- Kế hoạch triển khai bước tiếp theo của đề tài NCKH...\n- Ý tưởng đăng ký Sáng kiến cải tiến chất lượng mới...\n- Kế hoạch thu thập số liệu, viết báo cáo tổng kết đề tài...'
-            },
-            {
-                key: 'externalWork',
-                num: 7,
-                title: 'Công tác ngoài BV (Chỉ đạo tuyến / Giám sát ngoại viện)',
-                icon: 'fa-truck-medical',
-                actualPlaceholder: '- Tham gia khám sức khỏe ngoại viện, lấy mẫu lưu động...\n- Công tác chỉ đạo tuyến, hỗ trợ chuyên môn cho tuyến dưới...\n- Tham gia đoàn kiểm tra, đánh giá chất lượng xét nghiệm ngoại viện...',
-                planPlaceholder: '- Kế hoạch tham gia các đợt khám sức khỏe ngoài BV tháng tới...\n- Lịch công tác chỉ đạo tuyến, chuyển giao kỹ thuật cho cơ sở y tế...\n- Chuẩn bị nhân lực, vật tư phục vụ công tác ngoại viện...'
-            }
-        ];
+ {
+  "key": "tests",
+  "num": "1.1",
+  "group": "1. Hoạt động chuyên môn",
+  "title": "Tổng hợp hoạt động chuyên môn",
+  "actualPlaceholder": "- Số liệu chính: \n- Hoạt động nổi bật: \n- Tồn tại, đề xuất: ",
+  "planPlaceholder": "- Mục tiêu:\n- Công việc, người phụ trách, thời hạn:"
+ },
+ {
+  "key": "incidents",
+  "num": "2.1",
+  "group": "2. Quản lý chất lượng & Tuân thủ (BYT / ISO 15189)",
+  "title": "Tổng hợp hoạt động quản lý chất lượng",
+  "actualPlaceholder": "- Hoạt động đã thực hiện: \n- Điểm không phù hợp, CAPA: \n- Tồn tại, đề xuất: ",
+  "planPlaceholder": "- Mục tiêu:\n- Công việc, người phụ trách, thời hạn:"
+ },
+ {
+  "key": "equipment",
+  "num": "3.1",
+  "group": "3. Thiết bị, Vật tư & Hóa chất",
+  "title": "Vận hành & bảo trì thiết bị",
+  "actualPlaceholder": "- Uptime (%): \n- Dừng máy đột xuất (máy, số giờ): \n- Bảo trì: \n- Hiệu chuẩn / kiểm định: ",
+  "planPlaceholder": "- Mục tiêu:\n- Công việc, người phụ trách, thời hạn:"
+ },
+ {
+  "key": "inventory",
+  "num": "3.2",
+  "group": "3. Thiết bị, Vật tư & Hóa chất",
+  "title": "Tồn kho hóa chất, vật tư",
+  "actualPlaceholder": "- Dưới mức tối thiểu: \n- Vượt mức tối đa: \n- Cảnh báo đứt gãy: ",
+  "planPlaceholder": "- Mục tiêu:\n- Công việc, người phụ trách, thời hạn:"
+ },
+ {
+  "key": "lotVerify",
+  "num": "3.3",
+  "group": "3. Thiết bị, Vật tư & Hóa chất",
+  "title": "Thẩm định lô hóa chất / sinh phẩm mới",
+  "actualPlaceholder": "- Tên, số lô: \n- Kết quả (đạt / không đạt): ",
+  "planPlaceholder": "- Mục tiêu:\n- Công việc, người phụ trách, thời hạn:"
+ },
+ {
+  "key": "waste",
+  "num": "3.4",
+  "group": "3. Thiết bị, Vật tư & Hóa chất",
+  "title": "Chất thải y tế (đã phân loại)",
+  "actualPlaceholder": "- Lây nhiễm sắc nhọn (kg): \n- Lây nhiễm không sắc nhọn (kg): \n- Nguy hại không lây nhiễm (kg): \n- Thông thường (kg): ",
+  "planPlaceholder": "- Mục tiêu:\n- Công việc, người phụ trách, thời hạn:"
+ },
+ {
+  "key": "itSystem",
+  "planPlaceholder": "- Mục tiêu:\n- Công việc, người phụ trách, thời hạn:",
+  "num": "4.1",
+  "group": "4. Công nghệ thông tin",
+  "title": "Triển khai hệ thống CNTT tại bộ phận",
+  "actualPlaceholder": "- Tình hình triển khai (LIS, kết nối máy...): \n- Sự cố, thời gian gián đoạn: \n- Đề xuất: "
+ },
+ {
+  "key": "personnel",
+  "num": "5.1",
+  "group": "5. Nhân sự, Đào tạo & Cải tiến",
+  "title": "Biến động nhân sự / ca trực",
+  "actualPlaceholder": "- Tổng nhân sự: \n- Biến động: \n- Ca trực: ",
+  "planPlaceholder": "- Mục tiêu:\n- Công việc, người phụ trách, thời hạn:"
+ },
+ {
+  "key": "training",
+  "num": "5.2",
+  "group": "5. Nhân sự, Đào tạo & Cải tiến",
+  "title": "CME & chứng chỉ vận hành thiết bị",
+  "actualPlaceholder": "- Lượt đào tạo / CME: \n- Chứng chỉ vận hành mới, sắp hết hạn: ",
+  "planPlaceholder": "- Mục tiêu:\n- Công việc, người phụ trách, thời hạn:"
+ },
+ {
+  "key": "initiatives",
+  "num": "5.3",
+  "group": "5. Nhân sự, Đào tạo & Cải tiến",
+  "title": "Sáng kiến & đề xuất mua sắm",
+  "actualPlaceholder": "- Sáng kiến: \n- Đề xuất mua sắm: ",
+  "planPlaceholder": "- Mục tiêu:\n- Công việc, người phụ trách, thời hạn:"
+ },
+ {
+  "key": "newTech",
+  "num": "5.4",
+  "group": "5. Nhân sự, Đào tạo & Cải tiến",
+  "title": "Triển khai kỹ thuật mới",
+  "actualPlaceholder": "- Kỹ thuật: \n- Tiến độ thẩm định / SOP: ",
+  "planPlaceholder": "- Mục tiêu:\n- Công việc, người phụ trách, thời hạn:"
+ },
+ {
+  "key": "externalWork",
+  "num": "5.5",
+  "group": "5. Nhân sự, Đào tạo & Cải tiến",
+  "title": "Công tác ngoài bệnh viện",
+  "actualPlaceholder": "- Nội dung: \n- Đơn vị / số lượt: ",
+  "planPlaceholder": "- Mục tiêu:\n- Công việc, người phụ trách, thời hạn:"
+ },
+ {
+  "key": "bhyt",
+  "num": "6.1",
+  "group": "6. Liên thông BHYT & NCKH",
+  "title": "Liên thông BHYT",
+  "actualPlaceholder": "- Tỷ lệ được chấp nhận liên thông / thanh toán (%): \n- Số ca cảnh báo / xuất toán / nguy cơ: \n- Sai mã / sai chỉ định / thiếu hồ sơ: \n- Tỷ trọng BHYT / dịch vụ (%): ",
+  "planPlaceholder": "- Mục tiêu:\n- Công việc, người phụ trách, thời hạn:"
+ },
+ {
+  "key": "research",
+  "num": "6.2",
+  "group": "6. Liên thông BHYT & NCKH",
+  "title": "Nghiên cứu khoa học (OUCRU, khoa lâm sàng)",
+  "actualPlaceholder": "- Số đề tài, chủ đề: \n- Sản lượng mẫu nghiên cứu: \n- Nguồn tài trợ (tách riêng khỏi BHYT, viện phí): \n- Lưu trữ, vận chuyển, ATSH, bảo mật dữ liệu: \n- Vướng mắc & đối soát kinh phí: ",
+  "planPlaceholder": "- Mục tiêu:\n- Công việc, người phụ trách, thời hạn:"
+ }
+];
 
         // Khởi tạo State mặc định
         function createEmptyLabData() {
@@ -922,12 +978,12 @@
                 const count = getLabCompletedCount(labKey);
                 const badge = document.getElementById(`badge-${labKey}`);
                 if (badge) {
-                    badge.textContent = `${count}/7`;
+                    badge.textContent = `${count}/${CATEGORIES.length}`;
                 }
             });
             if (currentTab !== 'PREVIEW') {
                 const curCount = getLabCompletedCount(currentTab);
-                document.getElementById('current-lab-progress-text').textContent = `Tiến độ hoàn thành: ${curCount}/7 hạng mục`;
+                document.getElementById('current-lab-progress-text').textContent = `Tiến độ hoàn thành: ${curCount}/${CATEGORIES.length} chỉ tiêu`;
             }
         }
 
@@ -996,7 +1052,7 @@
             const pill = document.getElementById(`status-pill-${catKey}`);
             if (pill) {
                 pill.textContent = done ? 'Đã nhập' : 'Chưa nhập';
-                pill.className = `text-[11px] px-2 py-0.5 rounded-full font-semibold ${done ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`;
+                pill.className = `${PILL}${done ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`;
             }
             const card = document.getElementById(`card-${catKey}`);
             if (card) {
@@ -1010,66 +1066,72 @@
             CATEGORIES.forEach(cat => updatePill(cat.key));
         }
 
+        let selectedCat = CATEGORIES[0].key;
+        const PILL = 'shrink-0 text-[11px] px-2 py-0.5 rounded-full font-semibold ';
+
+        function selectCategory(key) {
+            selectedCat = key;
+            CATEGORIES.forEach(c => {
+                const on = c.key === key;
+                document.getElementById(`card-${c.key}`).classList.toggle('hidden', !on);
+                const row = document.getElementById(`row-${c.key}`);
+                row.classList.toggle('bg-blue-100', on);
+                row.setAttribute('aria-current', on);
+            });
+            if (window.innerWidth < 1024) document.getElementById(`card-${key}`).scrollIntoView({ block: 'start' });
+        }
+
+        function insertTemplate(key) {
+            const cat = CATEGORIES.find(c => c.key === key);
+            if (appState.labs[currentTab][key].actual.trim()) {
+                showToast('Ô Thực hiện đã có nội dung, không chèn đè.', 'info');
+                return;
+            }
+            setFieldValue(`labs.${currentTab}.${key}.actual`, cat.actualPlaceholder);
+            updateAllBadges();
+            updatePill(key);
+        }
+
         function renderLabCards() {
             const labConfig = LABS[currentTab];
             if (!labConfig) return;
-
             document.getElementById('current-lab-title').textContent = labConfig.fullName;
             document.getElementById('current-lab-desc').textContent = labConfig.description;
-
             const labels = getMonthLabels(appState.meta.reportMonth);
-            const container = document.getElementById('seven-cards-container');
-            let html = '';
-
+            const btn = 'px-2.5 py-1.5 rounded-md text-xs font-medium border border-slate-300 bg-white hover:bg-slate-100 text-slate-700';
+            let list = '', panels = '', group = '';
             CATEGORIES.forEach(cat => {
                 const data = appState.labs[currentTab][cat.key];
-                const isDone = isCategoryDone(currentTab, cat.key);
-                const basePath = `labs.${currentTab}.${cat.key}`;
-
-                html += `
-                <div id="card-${cat.key}" class="bg-white rounded-xl shadow-xs border transition-colors overflow-hidden hover:border-medblue-300 ${isDone ? 'border-emeraldmed-300' : 'border-slate-200'}">
-                    <div class="bg-slate-50/90 px-4 sm:px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex items-center gap-2.5">
-                            <span class="w-7 h-7 rounded-lg bg-medblue-800 text-white font-bold text-sm flex items-center justify-center shadow-2xs">${cat.num}</span>
-                            <h3 class="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
-                                <i class="fa-solid ${cat.icon} text-medblue-600"></i>
-                                <span>${cat.title}</span>
-                            </h3>
-                            <span id="status-pill-${cat.key}" class="text-[11px] px-2 py-0.5 rounded-full font-semibold ${isDone ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">${isDone ? 'Đã nhập' : 'Chưa nhập'}</span>
-                        </div>
-                        <div class="flex items-center gap-1.5">
-                            <button type="button" onclick="setNoIssueForCategory('${cat.key}')" class="px-2.5 py-1 rounded-md text-xs font-medium bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 transition flex items-center gap-1" title="Điền 'Không phát sinh' cho cả 2 cột">
-                                <i class="fa-solid fa-ban text-slate-400"></i> Không phát sinh
-                            </button>
-                            <button type="button" onclick="copyActualToPlan('${cat.key}')" class="px-2.5 py-1 rounded-md text-xs font-medium bg-medblue-50 hover:bg-medblue-100 text-medblue-700 border border-medblue-200 transition flex items-center gap-1" title="Sao chép nội dung từ cột Thực hiện sang cột Kế hoạch">
-                                <i class="fa-solid fa-arrow-right"></i> Chép sang Kế hoạch
-                            </button>
-                        </div>
+                const done = isCategoryDone(currentTab, cat.key);
+                const path = `labs.${currentTab}.${cat.key}`;
+                if (cat.group !== group) {
+                    group = cat.group;
+                    list += `<h3 class="px-3 py-2 bg-slate-100 text-sm font-bold text-medblue-900">${group}</h3>`;
+                }
+                list += `<button type="button" id="row-${cat.key}" onclick="selectCategory('${cat.key}')" class="w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-sm text-slate-700 border-t border-slate-100 hover:bg-blue-50">
+                    <span>${cat.num} ${cat.title}</span>
+                    <span id="status-pill-${cat.key}" class="${PILL}${done ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">${done ? 'Đã nhập' : 'Chưa nhập'}</span></button>`;
+                const box = (field, label, cls, ph) => `<div><label for="input-${cat.key}-${field}" class="block text-sm font-bold mb-1.5 ${cls}">${label}</label>
+                    <textarea id="input-${cat.key}-${field}" data-path="${path}.${field}" data-cat="${cat.key}" rows="8" spellcheck="false" placeholder="${escapeHtml(ph)}"
+                    class="w-full p-3 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-medblue-600 outline-none resize-y">${escapeHtml(data[field])}</textarea></div>`;
+                panels += `<div id="card-${cat.key}" class="bg-white rounded-xl border p-4 sm:p-5 space-y-4 ${done ? 'border-emeraldmed-300' : 'border-slate-200'}">
+                    <div><p class="text-xs text-slate-500">${cat.group}</p><h3 class="text-base font-bold text-slate-800">${cat.num} ${cat.title}</h3></div>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" class="${btn}" onclick="insertTemplate('${cat.key}')">Chèn mẫu chỉ tiêu</button>
+                        <button type="button" class="${btn}" onclick="setNoIssueForCategory('${cat.key}')">Không phát sinh</button>
+                        <button type="button" class="${btn}" onclick="copyActualToPlan('${cat.key}')">Chép sang Kế hoạch</button>
                     </div>
-                    <div class="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-2 gap-4">
-                        <div class="flex flex-col">
-                            <label for="input-${cat.key}-actual" class="flex items-center justify-between text-xs font-bold text-medblue-800 uppercase mb-1.5">
-                                <span><i class="fa-solid fa-clipboard-check mr-1.5 text-medblue-600"></i>(A) Kết quả thực hiện (<span class="card-actual-month-label">${labels.currentLabel}</span>)</span>
-                            </label>
-                            <textarea id="input-${cat.key}-actual" data-path="${basePath}.actual" data-cat="${cat.key}" rows="5" spellcheck="false" autocomplete="off"
-                                placeholder="${escapeHtml(cat.actualPlaceholder)}"
-                                class="w-full flex-grow p-3 text-sm text-slate-800 bg-blue-50/20 border border-slate-300 rounded-lg focus:bg-white focus:ring-2 focus:ring-medblue-600 focus:border-medblue-600 outline-none transition-colors leading-relaxed resize-y min-h-[120px]"
-                            >${escapeHtml(data.actual)}</textarea>
-                        </div>
-                        <div class="flex flex-col">
-                            <label for="input-${cat.key}-plan" class="flex items-center justify-between text-xs font-bold text-emeraldmed-700 uppercase mb-1.5">
-                                <span><i class="fa-solid fa-calendar-plus mr-1.5 text-emeraldmed-600"></i>(B) Kế hoạch thực hiện (<span class="card-plan-month-label">${labels.nextLabel}</span>)</span>
-                            </label>
-                            <textarea id="input-${cat.key}-plan" data-path="${basePath}.plan" data-cat="${cat.key}" rows="5" spellcheck="false" autocomplete="off"
-                                placeholder="${escapeHtml(cat.planPlaceholder)}"
-                                class="w-full flex-grow p-3 text-sm text-slate-800 bg-emerald-50/20 border border-slate-300 rounded-lg focus:bg-white focus:ring-2 focus:ring-emeraldmed-600 focus:border-emeraldmed-600 outline-none transition-colors leading-relaxed resize-y min-h-[120px]"
-                            >${escapeHtml(data.plan)}</textarea>
-                        </div>
-                    </div>
+                    ${box('actual', `Kết quả thực hiện (<span class="card-actual-month-label">${labels.currentLabel}</span>)`, 'text-medblue-800', cat.actualPlaceholder)}
+                    ${box('plan', `Kế hoạch (<span class="card-plan-month-label">${labels.nextLabel}</span>)`, 'text-emeraldmed-700', cat.planPlaceholder)}
                 </div>`;
             });
-
-            container.innerHTML = html;
+            document.getElementById('seven-cards-container').innerHTML =
+                `<div class="grid grid-cols-1 lg:grid-cols-[22rem_minmax(0,1fr)] gap-4 items-start">
+                <nav aria-label="Danh mục chỉ tiêu" class="bg-white rounded-xl border border-slate-200 overflow-y-auto max-h-[45vh] lg:max-h-[80vh]">${list}</nav>
+                <div>${panels}</div></div>`;
+            const keep = window.scrollY;
+            selectCategory(selectedCat);
+            window.scrollTo(0, keep);
         }
 
         // Các hàm tiện ích thao tác nhanh trên từng thẻ
@@ -1281,7 +1343,7 @@
             };
 
             applyLabsValues(sample);
-            showToast('Đã nạp dữ liệu mẫu đầy đủ cho cả 3 Lab (7 hạng mục)!', 'success');
+            showToast('Đã nạp dữ liệu mẫu đầy đủ cho cả 3 Lab (6 nhóm chỉ tiêu)!', 'success');
         }
 
         function confirmClearData() {
@@ -1380,11 +1442,11 @@ ${wdRule(22)}`;
 </table>`;
         }
 
-        // Nội dung 7 hạng mục x 3 Lab cho một loại ('actual' = kết quả, 'plan' = kế hoạch)
+        // Nội dung các chỉ tiêu x 3 Lab cho một loại ('actual' = kết quả, 'plan' = kế hoạch)
         function wdCategoryBlocks(field) {
             let html = '';
             CATEGORIES.forEach(cat => {
-                html += `<p class="h2">${cat.num}. ${wdEsc(cat.title)}</p>`;
+                html += `<p class="h2">${cat.num} ${wdEsc(cat.title)}</p>`;
                 Object.keys(LABS).forEach((labKey, idx) => {
                     const lab = LABS[labKey];
                     const letter = String.fromCharCode(97 + idx);
